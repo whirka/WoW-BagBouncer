@@ -312,6 +312,7 @@ Cycle("Position", nil, Rules.TOAST_POSITION_ORDER,
 Check("Items looted", nil, function() return db().toasts.looted end, function(v) db().toasts.looted = v end, 20)
 Check("Items exchanged", nil, function() return db().toasts.exchanged end, function(v) db().toasts.exchanged = v end, 20)
 Check("Items destroyed", nil, function() return db().toasts.destroyed end, function(v) db().toasts.destroyed = v end, 20)
+Check("Items moved to the bank", nil, function() return db().toasts.banked end, function(v) db().toasts.banked = v end, 20)
 Button("Show test toasts", 160, 22, function() ns.TestToasts() end)
 y = y - 30
 

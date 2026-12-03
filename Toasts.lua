@@ -15,7 +15,11 @@ local KINDS = {
 	destroyed = { tag = "Destroyed", color = { 1, 0.3, 0.3 } },
 	dryrun = { tag = "Dry run", color = { 0.4, 0.75, 1 } },
 	warning = { tag = "Warning", color = { 1, 0.55, 0.1 } },
+	-- dest: an arrow and this icon at the right (where the item went)
+	banked = { tag = "Moved to the bank", color = { 0.4, 0.75, 1 }, dest = "Interface\\Icons\\INV_Box_02" },
 }
+
+local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
 
 local holder = CreateFrame("Frame", "BagBouncerToasts", UIParent)
 holder:SetSize(WIDTH, 1)
@@ -96,16 +100,26 @@ local function NewToast()
 
 	t.tag = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	t.tag:SetPoint("BOTTOMLEFT", t.icon, "BOTTOMRIGHT", 8, 1)
-	t.tag:SetPoint("RIGHT", t, "RIGHT", -8, 0)
 	t.tag:SetJustifyH("LEFT")
 	t.tag:SetWordWrap(false)
+
+	-- Where the item went (only some kinds): arrow, then an icon at the right
+	t.dest = t:CreateTexture(nil, "ARTWORK")
+	t.dest:SetSize(26, 26)
+	t.dest:SetPoint("RIGHT", -8, 0)
+	t.dest:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	t.arrow = t:CreateTexture(nil, "ARTWORK")
+	t.arrow:SetSize(16, 16)
+	t.arrow:SetPoint("RIGHT", t.dest, "LEFT", -4, 0)
+	t.arrow:SetTexture(ARROW)
 
 	t:SetScript("OnUpdate", OnUpdate)
 	return t
 end
 
 -- Shows a toast.
--- info: from ns.ItemInfo; kind: "looted", "exchanged", "destroyed" or "dryrun";
+-- info: from ns.ItemInfo; kind: a key of KINDS ("looted", "exchanged",
+-- "destroyed", "banked", "dryrun", "warning");
 -- text: the second line (what happened), optional
 function ns.Toast(kind, info, count, text)
 	local db = ns.db
@@ -125,6 +139,14 @@ function ns.Toast(kind, info, count, text)
 	local line = k.tag and ("|cff%02x%02x%02x%s|r"):format(k.color[1] * 255, k.color[2] * 255, k.color[3] * 255, k.tag) or ""
 	if text and text ~= "" then line = line ~= "" and (line .. ": " .. text) or text end
 	t.tag:SetText(line)
+	-- The text stops short of the arrow when there is one
+	t.dest:SetShown(k.dest ~= nil)
+	t.arrow:SetShown(k.dest ~= nil)
+	if k.dest then t.dest:SetTexture(k.dest) end
+	local right = k.dest and t.arrow or t
+	local rightPoint = k.dest and "LEFT" or "RIGHT"
+	t.name:SetPoint("RIGHT", right, rightPoint, -8, 0)
+	t.tag:SetPoint("RIGHT", right, rightPoint, -8, 0)
 
 	table.insert(shown, 1, t)
 	while #shown > MAX_SHOWN do Release(shown[#shown]) end
@@ -176,6 +198,7 @@ function ns.TestToasts()
 		{ "looted", 6948, 1 }, -- Hearthstone
 		{ "exchanged", 4306, 2, "replaced Broken Fang" }, -- Silk Cloth
 		{ "destroyed", 3300, 1, "on your always-destroy list" }, -- Rabbit's Foot
+		{ "banked", 2318, 12 }, -- Light Leather
 		{ "dryrun", 2589, 3, "would leave on the corpse" }, -- Linen Cloth
 	}
 	local wasOn = ns.db.toasts.enabled

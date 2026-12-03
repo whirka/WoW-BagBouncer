@@ -1,5 +1,11 @@
 # Bag Bouncer
 
+## v0.1.1-beta
+
+- Fixed: moving items to the bank didn't do anything on some setups.
+- New toast for each item moved to the bank, with an arrow and a bank icon. Turn it off under Toasts in the options.
+- Bank toasts and the "Moved N items" message only count items that really moved. If the bank is full, chat says how many stayed in your bags.
+
 ## v0.1.0-beta1
 
 First beta. Bag Bouncer starts in dry run: nothing happens until you turn it off.
@@ -13,7 +19,7 @@ First beta. Bag Bouncer starts in dry run: nothing happens until you turn it off
 - Safety cap: after 10 items are handed to you for destroying without asking in one minute, the rest of that minute asks first.
 - Skinning mode (needs the Skinning profession and a skinning knife in your bags): when your bags are nearly full and the corpse can be skinned, trash is looted and handed to you to destroy, so the corpse empties. Other corpses are looted as usual.
 - Optional, with Questie installed: get quest items handed to you to destroy once every quest that uses them is completed. Items that start a quest are never offered.
-- Loot toasts for items looted, exchanged and destroyed: above or below your character, at the lower right, or at the top of the screen.
+- Loot toasts for items looted, exchanged, destroyed and moved to the bank: above or below your character, at the lower right, or at the top of the screen.
 - Moves chosen items to the bank when you open it, stopping the moment the bank closes. Items on the send-to-bank list are never offered for destroying.
 - Warns when your bags are almost full (you pick how many free slots, 1 to 10), and shows a small icon at the lower right of the screen while they're full.
 - Optional: hide the loot window while Bag Bouncer loots (it shows again if something you might want is left).

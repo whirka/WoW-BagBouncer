@@ -46,6 +46,7 @@ ns.DEFAULTS = {
 		looted = true,
 		exchanged = true,
 		destroyed = true,
+		banked = true,
 	},
 
 	bagSpace = {
