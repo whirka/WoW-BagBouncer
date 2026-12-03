@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: Bag Bouncer
+## Notes: Auto loot with rules: leave the trash you choose, get rid of junk in a couple of clicks, protect what you care about, loot toasts. /bb
+## Version: @project-version@
+## Author: Whirka
+## IconTexture: Interface\Icons\INV_Misc_Bag_10
+## Category: Inventory
+## SavedVariables: BagBouncerDB
+## OptionalDeps: QuestieDB, Questie
+## X-Curse-Project-ID: 1849172
+## X-Website: https://github.com/whirka/WoW-BagBouncer
+
+Defaults.lua
+Rules.lua
+Core.lua
+Dialog.lua
+Toasts.lua
+BagStatus.lua
+Destroy.lua
+Loot.lua
+Bank.lua
+Options.lua
