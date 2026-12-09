@@ -24,6 +24,12 @@ ns.DEFAULTS = {
 	-- Don't show the game's loot window while Bag Bouncer auto loots (it
 	-- shows again if something's left that the player might want)
 	hideLootWindow = false,
+	-- Open containers in the bags (clams, bags of coins) after looting and
+	-- when you open your bags. Never locked boxes.
+	autoOpen = false,
+	-- Learned: the game only allows opening right after a key press or
+	-- click, so Bag Bouncer opens one each time you open your bags
+	openNeedsClick = false,
 
 	-- Safety
 	confirm = "always", -- "always" or "never" (some destroys always ask)

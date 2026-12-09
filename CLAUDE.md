@@ -9,7 +9,7 @@ A WoW addon: auto looting with rules. It leaves the trash the player chooses, ha
 
 | File | What |
 | --- | --- |
-| `BagBouncer.toc` | Load order: Defaults, Rules, Core, Dialog, Toasts, BagStatus, Destroy, Loot, Bank, Options. |
+| `BagBouncer.toc` | Load order: Defaults, Rules, Core, Dialog, Toasts, BagStatus, Destroy, Loot, Bank, Open, Options. |
 | `Defaults.lua` | Default settings. `ns.LIST_KEYS` are item lists, filled only when missing (never merged). |
 | `Rules.lua` | Pure logic with **no game API**, unit-tested: the verdict for an item (keep / trash / destroy), what to do with a corpse's item, exchanges, old quest items, loot chat parsing, defaults. Put new testable logic here. |
 | `Core.lua` | Saved settings, `ns.Print` / `ns.Log`, item / bag / quest helpers, the lists, tooltips, `/bb`. Other files run setup through `ns.OnLoad(fn)`. |
@@ -19,6 +19,7 @@ A WoW addon: auto looting with rules. It leaves the trash the player chooses, ha
 | `Loot.lua` | Auto looting: the `autoLootDefault` CVar, the fast path, the one-at-a-time path for exchanges and skinning mode. |
 | `BagStatus.lua` | The almost-full warning (`Rules.BagWarning`, only on crossing the threshold) and the full-bags icon at the lower right. |
 | `Bank.lua` | Moves chosen items to the bank when it opens. |
+| `Open.lua` | Opens containers (clams; `Rules.ShouldOpen`) after a loot window closes and when the bags open (hooks `ToggleAllBags` & co. at `PLAYER_LOGIN`). One at a time; never in combat, while casting or looting, with full bags, or with a vendor / bank / mail / trade / auction window open (right-click would sell or move the item). On `ADDON_ACTION_BLOCKED` it sets `db.openNeedsClick` and then only opens one per bag-open (a key press). |
 | `Options.lua` | Options > AddOns > Bag Bouncer. |
 | `spec/` | busted tests. `load_spec.lua` loads every TOC file against stand-ins for the game. |
 
@@ -56,6 +57,7 @@ Written from retail's API and not yet tested on this client; check these first w
 - Whether turning `autoLootDefault` off stops the game's own auto loot, and `LOOT_READY` then fires with the window open.
 - `C_Container.GetContainerItemQuestInfo` and `C_QuestLog` on this client (old quest items).
 - `UseContainerItem` moving items into the bank.
+- Opening containers from addon code (`UseContainerItem` on a clam) outside a key press: allowed, or ADDON_ACTION_BLOCKED (Open.lua then falls back to one per bag-open). Also whether `hasLoot` / `ITEM_OPENABLE` find clams here.
 - Toast positions "above / below your character" are offsets from the screen centre (the camera usually keeps the character there); addons can't read the character's screen position.
 
 ## How the game behaves (learned by testing; don't re-try what failed)

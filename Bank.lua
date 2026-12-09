@@ -143,6 +143,8 @@ local function Closed()
 	apiConfirmed = false
 end
 
+function ns.BankIsOpen() return bankOpen end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("BANKFRAME_OPENED")
 f:RegisterEvent("BANKFRAME_CLOSED")

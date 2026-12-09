@@ -482,3 +482,24 @@ describe("Rules.TOAST_POSITIONS", function()
 		end
 	end)
 end)
+
+describe("Rules.ShouldOpen", function()
+	local s = helper.settings()
+	local m = { openable = "<Right Click to Open>", locked = "Locked" }
+
+	it("opens items the game or the tooltip says hold loot", function()
+		assert.is_true(Rules.ShouldOpen({ id = 5523, hasLoot = true }, s, m))
+		assert.is_true(Rules.ShouldOpen({ id = 5523, lines = { "Small Barnacled Clam", "<Right Click to Open>" } }, s, m))
+		assert.is_false(Rules.ShouldOpen({ id = 2589, lines = { "Linen Cloth" } }, s, m))
+	end)
+
+	it("never opens locked boxes, listed items or ones that failed", function()
+		assert.is_false(Rules.ShouldOpen({ id = 4632, hasLoot = true, lines = { "Ornate Bronze Lockbox", "Locked" } }, s, m))
+		assert.is_false(Rules.ShouldOpen({ id = 5523, hasLoot = true, skipped = true }, s, m))
+		local listed = helper.settings()
+		listed.blacklist[5523] = true
+		listed.bank.items[5524] = true
+		assert.is_false(Rules.ShouldOpen({ id = 5523, hasLoot = true }, listed, m))
+		assert.is_false(Rules.ShouldOpen({ id = 5524, hasLoot = true }, listed, m))
+	end)
+end)

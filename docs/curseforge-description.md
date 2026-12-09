@@ -17,6 +17,7 @@ Tired of full bags of gray junk? **Bag Bouncer** loots for you and follows your 
 - **Make room.** When your bags are full, the cheapest trash you carry is handed to you for destroying to make room for something you keep (like the leather you just skinned), or for trash worth more.
 - **Skinning mode** (for skinners carrying a skinning knife). With one free slot or none, trash on a skinnable corpse is looted and handed to you to destroy, so the corpse empties and can be skinned. Corpses that can't be skinned are left alone.
 - **Loot toasts** for items looted, exchanged, destroyed and moved to the bank. Put them above or below your character, at the lower right, or at the top of the screen.
+- **Open clams and other containers** (optional) a moment after you loot and when you open your bags. Locked boxes are never opened, and nothing is opened while a vendor, the bank, the mailbox or a trade is open.
 - **Hide the loot window** while Bag Bouncer loots for you. It comes back if something you might want is left on the corpse.
 - **Bag space warnings.** A heads-up when your bags drop to the number of free slots you choose (1 to 10), and a small icon at the lower right while they're full.
 - **Bank helper.** Moves crafting materials, or any items or types you choose, to the bank when you open it, and stops the moment the bank closes. Items on your send-to-bank list are also never offered for destroying.

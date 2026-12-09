@@ -19,4 +19,5 @@ BagStatus.lua
 Destroy.lua
 Loot.lua
 Bank.lua
+Open.lua
 Options.lua

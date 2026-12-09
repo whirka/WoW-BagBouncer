@@ -274,6 +274,22 @@ function Rules.HasSkinnableLine(lines, markers)
 	return false
 end
 
+-- Whether Bag Bouncer should open a container in the bags (a clam, a bag of
+-- coins). c: { id, hasLoot (the game says it holds loot), lines (its tooltip's
+-- left texts, or nil), skipped (failed to open earlier this session) }.
+-- markers: { openable = "<Right Click to Open>", locked = "Locked" }.
+-- Never: locked boxes, items on the always-destroy or send-to-bank lists.
+function Rules.ShouldOpen(c, s, markers)
+	if not (c and c.id and s) or c.skipped then return false end
+	if s.blacklist[c.id] or (s.bank and s.bank.items[c.id]) then return false end
+	local openable = c.hasLoot == true
+	for _, line in ipairs(c.lines or {}) do
+		if markers.locked and line == markers.locked then return false end
+		if markers.openable and line == markers.openable then openable = true end
+	end
+	return openable
+end
+
 -- Whether a quest item is for quests the player is done with.
 -- q: { startsQuest (true / false from the tooltip; nil when it couldn't be
 --   read), startQuestID (from the game or Questie), related (quest IDs that use

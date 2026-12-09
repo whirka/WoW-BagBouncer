@@ -42,7 +42,7 @@ read_globals = {
 	"GetContainerNumSlots", "GetContainerItemInfo", "GetContainerNumFreeSlots",
 	"GetContainerItemQuestInfo", "PickupContainerItem", "UseContainerItem",
 	"NUM_BAG_SLOTS", "NUM_TOTAL_EQUIPPED_BAG_SLOTS",
-	"GetCursorInfo", "ClearCursor", "InCombatLockdown",
+	"GetCursorInfo", "ClearCursor", "InCombatLockdown", "ITEM_OPENABLE", "LOCKED", "MerchantFrame", "wipe",
 
 	-- Loot
 	"GetNumLootItems", "GetLootSlotInfo", "GetLootSlotLink", "GetLootSlotType",

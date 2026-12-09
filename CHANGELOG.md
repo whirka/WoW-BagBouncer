@@ -1,5 +1,9 @@
 # Bag Bouncer
 
+## v0.1.2-beta
+
+- New option: open clams and other containers for you, a moment after you loot and when you open your bags. Locked boxes are never opened, and nothing is opened in combat, with full bags, or while a vendor, the bank, the mailbox, a trade or the auction house is open. Off by default.
+
 ## v0.1.1-beta
 
 - Fixed: moving items to the bank didn't do anything on some setups.

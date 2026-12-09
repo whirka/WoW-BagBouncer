@@ -248,6 +248,23 @@ NeedsAutoLoot(Check("Hide the loot window", "Don't show the game's loot window w
 	.. "might want is left on the corpse (for example when your bags are full). When you loot by hand, it shows as usual.",
 	function() return db().hideLootWindow end,
 	function(v) db().hideLootWindow = v end))
+do
+	Check("Open clams and other containers", "Opens containers in your bags (clams, bags of coins and the like) a moment after you "
+		.. "loot, and when you open your bags. Their contents are looted by your rules. Locked boxes, and items on your always-destroy "
+		.. "or send-to-bank lists, are never opened. Nothing is opened in combat, with full bags, or while a vendor, the bank, the "
+		.. "mailbox, a trade or the auction house is open (right-clicking would sell, move, mail or trade it).",
+		function() return db().autoOpen end,
+		function(v) db().autoOpen = v end)
+	local status = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	status:SetPoint("TOPLEFT", 48, y + 2)
+	status:SetWidth(WIDTH - 30)
+	status:SetJustifyH("LEFT")
+	table.insert(refreshers, function()
+		status:SetText(db().openNeedsClick and "|cffff9933The game only allows this right after a key press, so one opens each time "
+			.. "you open your bags.|r" or "")
+	end)
+	y = y - 14
+end
 
 Heading("Safety")
 Cycle("Never destroy items of quality", "Items of this quality and better are never trash. Items on your always-destroy list of this quality "

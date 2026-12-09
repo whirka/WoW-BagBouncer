@@ -108,11 +108,12 @@ function ns.BagItem(bag, slot)
 	if C and C.GetContainerItemInfo then
 		local t = C.GetContainerItemInfo(bag, slot)
 		if not t then return nil end
-		return { id = t.itemID, link = t.hyperlink, count = t.stackCount, locked = t.isLocked, isBound = t.isBound }
+		return { id = t.itemID, link = t.hyperlink, count = t.stackCount, locked = t.isLocked, isBound = t.isBound,
+			hasLoot = t.hasLoot }
 	end
-	local _, count, locked, _, _, _, link, _, _, id = GetContainerItemInfo(bag, slot)
+	local _, count, locked, _, _, lootable, link, _, _, id = GetContainerItemInfo(bag, slot)
 	if not link then return nil end
-	return { id = id or Rules.ItemID(link), link = link, count = count, locked = locked }
+	return { id = id or Rules.ItemID(link), link = link, count = count, locked = locked, hasLoot = lootable }
 end
 
 -- Calls fn(bag, slot, item) for every item in the bags
@@ -207,19 +208,19 @@ local function QuestCompleted(questID)
 	return false -- can't tell: treat it as still needed
 end
 
--- Whether a bag item's tooltip says "This Item Begins a Quest": true / false,
--- or nil when the tooltip can't be read (the rules then keep the item)
+-- The left-hand lines of a bag item's tooltip (plain strings only), or nil
+-- when the tooltip can't be read
 local scanTip
-local function StartsQuest(bag, slot)
-	local marker = ITEM_STARTS_QUEST
-	if type(marker) ~= "string" then return nil end
+function ns.BagTooltipLines(bag, slot)
+	local lines = {}
+	local function Add(text)
+		if type(text) == "string" and (not issecretvalue or not issecretvalue(text)) then table.insert(lines, text) end
+	end
 	if C_TooltipInfo and C_TooltipInfo.GetBagItem then
-		local data = C_TooltipInfo.GetBagItem(bag, slot)
-		if not (data and data.lines) then return nil end
-		for _, line in ipairs(data.lines) do
-			if line.leftText == marker then return true end
-		end
-		return false
+		local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
+		if not (ok and data and data.lines) then return nil end
+		for _, line in ipairs(data.lines) do Add(line.leftText) end
+		return lines
 	end
 	if not scanTip then
 		scanTip = CreateFrame("GameTooltip", "BagBouncerScanTip", nil, "GameTooltipTemplate")
@@ -231,7 +232,20 @@ local function StartsQuest(bag, slot)
 	if n == 0 then return nil end
 	for i = 1, n do
 		local fs = _G["BagBouncerScanTipTextLeft" .. i]
-		if fs and fs:GetText() == marker then return true end
+		if fs then Add(fs:GetText()) end
+	end
+	return lines
+end
+
+-- Whether a bag item's tooltip says "This Item Begins a Quest": true / false,
+-- or nil when the tooltip can't be read (the rules then keep the item)
+local function StartsQuest(bag, slot)
+	local marker = ITEM_STARTS_QUEST
+	if type(marker) ~= "string" then return nil end
+	local lines = ns.BagTooltipLines(bag, slot)
+	if not lines then return nil end
+	for _, line in ipairs(lines) do
+		if line == marker then return true end
 	end
 	return false
 end
