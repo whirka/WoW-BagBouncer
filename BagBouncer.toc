@@ -18,6 +18,10 @@ Toasts.lua
 BagStatus.lua
 Destroy.lua
 Loot.lua
+Sparkles.lua
 Bank.lua
+Vendor.lua
+Mail.lua
+BagMarks.lua
 Open.lua
 Options.lua

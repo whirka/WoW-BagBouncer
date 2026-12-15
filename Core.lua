@@ -47,7 +47,7 @@ local GetInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInst
 -- while the game hasn't loaded the item yet, which the rules treat as "keep".
 function ns.ItemInfo(item)
 	local id = Rules.ItemID(item)
-	local name, link, quality, _, _, _, _, maxStack, _, icon, sellPrice, classID, subclassID, bindType = GetInfo(item)
+	local name, link, quality, _, _, _, _, maxStack, _, icon, sellPrice, classID, subclassID, bindType, _, _, isCraftingReagent = GetInfo(item)
 	if not name then
 		if id and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
 		local _, _, _, _, icon2, class2, sub2
@@ -59,6 +59,7 @@ function ns.ItemInfo(item)
 		id = id or Rules.ItemID(link), name = name, link = link, quality = quality,
 		maxStack = maxStack, icon = icon, sellPrice = sellPrice,
 		classID = classID, subclassID = subclassID, bindType = bindType,
+		isCraftingReagent = isCraftingReagent == true, -- (what the reagent bag takes)
 	}
 end
 
@@ -100,6 +101,7 @@ local function NumSlots(bag)
 	if C and C.GetContainerNumSlots then return C.GetContainerNumSlots(bag) or 0 end
 	return GetContainerNumSlots(bag) or 0
 end
+ns.NumSlots = NumSlots
 
 -- { id, link, count, locked, isBound } for the item in a bag slot, or nil.
 -- isBound is nil on clients that don't say; Rules.IsBound then goes by how
@@ -126,16 +128,44 @@ function ns.EachBagItem(fn)
 	end
 end
 
--- Free slots in bags that take any item (not profession bags)
+-- The reagent bag (the fifth bag slot), on clients that have one
+local REAGENT_BAG = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+ns.REAGENT_BAG = REAGENT_BAG
+
+local function NumFree(bag)
+	if C and C.GetContainerNumFreeSlots then return C.GetContainerNumFreeSlots(bag) end
+	return GetContainerNumFreeSlots(bag)
+end
+
+-- Free slots in bags that take any item (not profession bags, not the
+-- reagent bag)
 function ns.FreeSlots()
 	local free = 0
 	for bag = 0, NUM_BAGS do
-		local n, family
-		if C and C.GetContainerNumFreeSlots then n, family = C.GetContainerNumFreeSlots(bag)
-		else n, family = GetContainerNumFreeSlots(bag) end
-		if n and (family == 0 or family == nil) then free = free + n end
+		if ns.IsGeneralBag(bag) then free = free + (NumFree(bag) or 0) end
 	end
 	return free
+end
+
+-- Whether a bag takes any item: not a profession bag, not the reagent bag
+function ns.IsGeneralBag(bag)
+	if bag == REAGENT_BAG then return false end
+	local _, family = NumFree(bag)
+	return family == 0 or family == nil
+end
+
+-- Whether a reagent bag is equipped
+function ns.HasReagentBag()
+	return REAGENT_BAG ~= nil and NumSlots(REAGENT_BAG) > 0
+end
+
+-- The first empty slot in the reagent bag, or nil
+function ns.ReagentBagFreeSlot()
+	if not REAGENT_BAG then return nil end
+	for slot = 1, NumSlots(REAGENT_BAG) do
+		if not ns.BagItem(REAGENT_BAG, slot) then return slot end
+	end
+	return nil
 end
 
 -- Whether `count` of an item fits on stacks already in the bags
@@ -272,11 +302,12 @@ function ns.DescribeBagItem(bag, slot, bagItem)
 	return info
 end
 
--- Bag items that count as trash, cheapest first: { bag, slot, info, value }
+-- Bag items that count as trash, cheapest first: { bag, slot, info, value }.
+-- Leaves out items the player wouldn't destroy earlier this session.
 function ns.BagTrash()
 	local list = {}
 	ns.EachBagItem(function(bag, slot, item)
-		if item.locked then return end
+		if item.locked or (ns.WasDeclined and ns.WasDeclined(item.id)) then return end
 		local info = ns.DescribeBagItem(bag, slot, item)
 		if info and Rules.Classify(info, ns.db) == "trash" and info.value then
 			table.insert(list, { bag = bag, slot = slot, info = info, value = info.value })
@@ -329,6 +360,8 @@ ns.LISTS = {
 	whitelist = "never-destroy list",
 	blacklist = "always-destroy list",
 	bank = "send-to-bank list",
+	neverLoot = "never-loot list",
+	vendor = "always-sell list",
 }
 
 local function ListTable(which)
@@ -343,6 +376,13 @@ local NOTE_TEXT = {
 	enabled = "Manage looting is off, so nothing is handed to you to destroy until you turn it on (/bb).",
 	dryRun = "Dry run is on, so it won't be handed to you to destroy yet: you'll only see that it would be.",
 	bankOff = "Moving items to the bank is off. Turn it on in the Bank section of the options (/bb) for this to happen.",
+	lootOff = "Manage looting is off, so it's still looted until you turn it on (/bb).",
+	dryRunLoot = "Dry run is on, so it's still looted: you'll only see that it would be left.",
+	skinning = "Skinning mode is on: a corpse with this item left on it can't be skinned.",
+	noSellPrice = "Vendors don't buy this item, so it won't be sold.",
+	sellAddonOff = "Manage looting is off, so nothing is sold until you turn it on (/bb).",
+	sellOff = "Auto sell is off. Turn it on in the Vendor section of the options (/bb) for this to happen.",
+	dryRunSell = "Dry run is on, so it won't be sold yet: you'll only see that it would be.",
 }
 
 local function OverrideText(o)
@@ -383,7 +423,8 @@ function ns.AddToList(which, id, confirmed)
 	local bag, slot = ns.FindBagItem(id)
 	if bag then info = ns.DescribeBagItem(bag, slot) or info end -- (knows if it's bound)
 	info.id = info.id or id
-	local lists = { whitelist = ns.db.whitelist, blacklist = ns.db.blacklist, bank = ns.db.bank.items }
+	local lists = { whitelist = ns.db.whitelist, blacklist = ns.db.blacklist, bank = ns.db.bank.items,
+		neverLoot = ns.db.neverLoot, vendor = ns.db.vendor }
 	local moves, overrides, notes = Rules.ListConflicts(which, info, ns.db, lists)
 	if not confirmed and (#moves > 0 or #overrides > 0) then
 		ns.ConfirmYesNo(ConflictText(which, info, moves, overrides), function() ns.AddToList(which, id, true) end)
@@ -399,6 +440,7 @@ function ns.AddToList(which, id, confirmed)
 	ns.Print("Added %s to your %s.", ns.ItemText(info), ns.LISTS[which])
 	for _, n in ipairs(notes) do ns.Print(NOTE_TEXT[n]) end
 	if ns.RefreshOptions then ns.RefreshOptions() end
+	if ns.RefreshBagMarks then ns.RefreshBagMarks() end
 	if which == "blacklist" and ns.ScanBags then ns.ScanBags() end
 	return true
 end
@@ -408,27 +450,22 @@ function ns.RemoveFromList(which, id)
 	ListTable(which)[id] = nil
 	ns.Print("Removed %s from your %s.", ns.ItemText(ns.ItemInfo(id)), ns.LISTS[which])
 	if ns.RefreshOptions then ns.RefreshOptions() end
+	if ns.RefreshBagMarks then ns.RefreshBagMarks() end
 	return true
 end
 
 -- Tooltips: what Bag Bouncer will do with an item -----------------------------
 
-local VERDICT_TEXT = {
-	keep = "|cff40c040never destroyed|r",
-	trash = "|cffc0c040trash|r: may be left behind, or handed to you to destroy to make room",
-	destroy = "|cffff4040always handed to you to destroy|r",
-}
-
+-- Every item gets one line: looted or left, destroyed or not, sold, banked
 local function AddTooltipLine(tooltip, link)
-	if not (ns.db and ns.db.enabled and ns.db.tooltip and link) then return end
+	if not (ns.db and ns.db.tooltip and link) then return end
 	local info = ns.ItemInfo(link)
-	local verdict, why = Rules.Classify(info, ns.db)
-	-- Protected by quality is the common case: no need to say so on every item
-	if verdict == "keep" and why ~= "on your never-destroy list" and why ~= "on your send-to-bank list"
-		and why ~= "its type is protected" and why ~= "it's soulbound or account-bound" then return end
-	local text = VERDICT_TEXT[verdict]
-	if verdict ~= "trash" then text = text .. " (" .. why .. ")" end
-	tooltip:AddLine("|cff66ccffBag Bouncer:|r " .. text, 1, 1, 1, true)
+	-- The copy in the bags knows more (bound, for a quest you no longer have)
+	local bag, slot = ns.FindBagItem(info.id)
+	if bag then info = ns.DescribeBagItem(bag, slot) or info end
+	local fate = Rules.ItemFate(info, ns.db)
+	if #fate == 0 then return end
+	tooltip:AddLine("|cff66ccffBag Bouncer:|r " .. table.concat(fate, ", "), 1, 1, 1, true)
 end
 
 local function HookTooltips()
@@ -460,6 +497,9 @@ local HELP = {
 	"|cffffff00/bb keep <item>|r / |cffffff00/bb unkeep <item>|r - never-destroy list",
 	"|cffffff00/bb junk <item>|r / |cffffff00/bb unjunk <item>|r - always-destroy list",
 	"|cffffff00/bb bank <item>|r / |cffffff00/bb unbank <item>|r - send-to-bank list",
+	"|cffffff00/bb leave <item>|r / |cffffff00/bb unleave <item>|r - never-loot list (always left on the corpse)",
+	"|cffffff00/bb sell <item>|r / |cffffff00/bb unsell <item>|r - always-sell list",
+	"|cffffff00/bb autosell [on|off]|r - sell gray items and your always-sell list at vendors",
 	"|cffffff00/bb why <item>|r - what Bag Bouncer would do with an item, and why",
 	"|cffffff00/bb list|r - show your lists",
 	"|cffffff00/bb log [number]|r - what Bag Bouncer did recently (default: last 20)",
@@ -467,7 +507,9 @@ local HELP = {
 	"|cffffff00/bb dryrun [on|off]|r - only say what would happen",
 	"|cffffff00/bb skin [on|off]|r - skinning mode",
 	"|cffffff00/bb scan|r - check your bags for items to destroy now",
+	"|cffffff00/bb open|r - open a clam or other container now, or say why it can't",
 	"|cffffff00/bb toast|r - show test toasts",
+	"|cffffff00/bb sparkle|r - show the corpse sparkle's colors",
 	"(<item>: shift-click an item, or type its ID)",
 }
 
@@ -475,10 +517,12 @@ local LIST_COMMANDS = {
 	keep = { "whitelist", true }, unkeep = { "whitelist", false },
 	junk = { "blacklist", true }, unjunk = { "blacklist", false },
 	bank = { "bank", true }, unbank = { "bank", false },
+	leave = { "neverLoot", true }, unleave = { "neverLoot", false },
+	sell = { "vendor", true }, unsell = { "vendor", false },
 }
 
 local function PrintLists()
-	for _, which in ipairs({ "whitelist", "blacklist", "bank" }) do
+	for _, which in ipairs({ "whitelist", "blacklist", "bank", "neverLoot", "vendor" }) do
 		local names = {}
 		for id in pairs(ListTable(which)) do table.insert(names, ns.ItemText(ns.ItemInfo(id))) end
 		ns.Print("%s (%d): %s", ns.LISTS[which], #names, #names > 0 and table.concat(names, ", ") or "empty")
@@ -512,13 +556,9 @@ local function Explain(id)
 	local info = ns.ItemInfo(id)
 	local bag, slot = ns.FindBagItem(id)
 	if bag then info = ns.DescribeBagItem(bag, slot) end
-	local verdict, why = Rules.Classify(info, ns.db)
-	local text = {
-		keep = "kept, never destroyed (%s)",
-		trash = "trash: left behind, or handed to you to destroy, only when an option asks for it",
-		destroy = "handed to you to destroy (%s)",
-	}
-	ns.Print("%s: " .. text[verdict], ns.ItemText(info), why)
+	info = info or { id = id }
+	info.id = info.id or id
+	ns.Print("%s: %s", ns.ItemText(info), table.concat(Rules.ItemFate(info, ns.db), ", "))
 end
 
 SLASH_BAGBOUNCER1 = "/bb"
@@ -558,10 +598,19 @@ SlashCmdList.BAGBOUNCER = function(msg)
 			ns.Print("It needs a skinning knife in your bags to work.")
 		end
 		if ns.RefreshOptions then ns.RefreshOptions() end
+	elseif cmd == "autosell" then
+		db.autoSell = OnOff(rest, db.autoSell)
+		ns.Print("Auto sell is %s.", db.autoSell and "|cff40c040on|r: gray items and your always-sell list are sold when you talk to a vendor" or "off")
+		if ns.RefreshOptions then ns.RefreshOptions() end
+		if ns.RefreshBagMarks then ns.RefreshBagMarks() end
 	elseif cmd == "scan" then
 		ns.ScanBags(true)
 	elseif cmd == "toast" or cmd == "test" then
 		ns.TestToasts()
+	elseif cmd == "open" then
+		ns.OpenNow()
+	elseif cmd == "sparkle" or cmd == "sparkles" then
+		ns.TestSparkle()
 	else
 		for _, line in ipairs(HELP) do print(line) end
 	end

@@ -207,6 +207,15 @@ describe("Rules.LootAction", function()
 		assert.equals("lootAndDestroy", Rules.LootAction("trash", ctx({ skinning = true, room = false })))
 	end)
 
+	it("picks up always-sell items even when trash is left", function()
+		assert.equals("loot", Rules.LootAction("trash", ctx({ neverPickUpTrash = true, onSellList = true })))
+	end)
+
+	it("always leaves never-loot items, even kept ones and in skinning mode", function()
+		assert.equals("leave", Rules.LootAction("keep", ctx({ neverLoot = true })))
+		assert.equals("leave", Rules.LootAction("trash", ctx({ neverLoot = true, skinning = true, room = false, exchange = true })))
+	end)
+
 	it("prefers an exchange in skinning mode when the bags are full", function()
 		assert.equals("exchange", Rules.LootAction("trash", ctx({ skinning = true, room = false, exchange = true })))
 	end)
@@ -224,6 +233,158 @@ describe("Rules.SkinningActive", function()
 	it("stays off for corpses that can't be skinned, or when it can't tell", function()
 		assert.is_false(Rules.SkinningActive(true, 0, false))
 		assert.is_false(Rules.SkinningActive(true, 0, nil))
+	end)
+end)
+
+describe("Rules.MayMakeRoom", function()
+	it("makes room when skinning mode is off", function()
+		assert.is_true(Rules.MayMakeRoom(false, false, nil))
+		assert.is_true(Rules.MayMakeRoom(nil, nil, nil))
+	end)
+
+	it("with skinning mode on, only for corpses that can be skinned", function()
+		assert.is_true(Rules.MayMakeRoom(true, true, nil))
+		assert.is_false(Rules.MayMakeRoom(true, false, nil))
+		assert.is_false(Rules.MayMakeRoom(true, nil, nil))
+	end)
+
+	it("not after the player said no in this loot window", function()
+		assert.is_false(Rules.MayMakeRoom(false, false, true))
+		assert.is_false(Rules.MayMakeRoom(true, true, true))
+	end)
+end)
+
+describe("Rules.WouldLoot", function()
+	it("loots what's kept, never what's always destroyed", function()
+		assert.is_true(Rules.WouldLoot("keep", {}))
+		assert.is_false(Rules.WouldLoot("destroy", {}))
+	end)
+
+	it("loots trash unless trash is never picked up", function()
+		assert.is_true(Rules.WouldLoot("trash", {}))
+		assert.is_false(Rules.WouldLoot("trash", { neverPickUpTrash = true }))
+	end)
+
+	it("never loots what's on the never-loot list, even kept items", function()
+		local s = { neverLoot = { [42] = true } }
+		assert.is_false(Rules.WouldLoot("keep", s, 42))
+		assert.is_true(Rules.WouldLoot("keep", s, 43))
+	end)
+end)
+
+describe("Rules.SellReason", function()
+	local s = helper.settings()
+
+	it("sells gray items with a vendor price", function()
+		assert.equals("gray item", Rules.SellReason(junk(5), s))
+		assert.is_nil(Rules.SellReason(junk(5, { sellPrice = 0 }), s))
+		assert.is_nil(Rules.SellReason(junk(5, { quality = 1 }), s))
+	end)
+
+	it("keeps grays on the never-destroy or send-to-bank list, or of a protected type", function()
+		assert.is_nil(Rules.SellReason(junk(5), helper.settings({ whitelist = { [5] = true } })))
+		local s2 = helper.settings()
+		s2.bank.items = { [5] = true }
+		assert.is_nil(Rules.SellReason(junk(5), s2))
+		assert.is_nil(Rules.SellReason(junk(5, { classID = C.QUEST }), s))
+	end)
+
+	it("sells anything on the always-sell list", function()
+		local s2 = helper.settings({ vendor = { [5] = true } })
+		assert.equals("on your always-sell list", Rules.SellReason(junk(5, { quality = 4 }), s2))
+		assert.is_nil(Rules.SellReason(junk(5, { quality = 4, sellPrice = 0 }), s2))
+	end)
+end)
+
+describe("Rules.BagMarks", function()
+	it("marks what auto sell will sell, in the chosen style", function()
+		local on = helper.settings({ autoSell = true })
+		assert.same({ coin = true, gray = false, oldQuest = false }, Rules.BagMarks(junk(5), on))
+		on.bagMarks.sell = "both"
+		assert.same({ coin = true, gray = true, oldQuest = false }, Rules.BagMarks(junk(5), on))
+		on.bagMarks.sell = "off"
+		assert.same({ coin = false, gray = false, oldQuest = false }, Rules.BagMarks(junk(5), on))
+	end)
+
+	it("marks nothing to sell with auto sell off, or for items it keeps", function()
+		assert.is_false(Rules.BagMarks(junk(5), helper.settings()).coin)
+		assert.is_false(Rules.BagMarks(junk(5, { quality = 1 }), helper.settings({ autoSell = true })).coin)
+	end)
+
+	it("marks quest items for quests you no longer have, unless turned off", function()
+		local item = junk(7, { classID = C.QUEST, isOldQuest = true })
+		assert.is_true(Rules.BagMarks(item, helper.settings()).oldQuest)
+		local s = helper.settings()
+		s.bagMarks.oldQuest = false
+		assert.is_false(Rules.BagMarks(item, s).oldQuest)
+		assert.is_false(Rules.BagMarks(item, helper.settings({ enabled = false })).oldQuest)
+	end)
+end)
+
+describe("Rules.MoneyText", function()
+	it("writes gold, silver and copper", function()
+		assert.equals("1g 2s 3c", Rules.MoneyText(10203))
+		assert.equals("5s", Rules.MoneyText(500))
+		assert.equals("0c", Rules.MoneyText(0))
+	end)
+end)
+
+describe("Rules.ItemFate", function()
+	local function text(item, s)
+		return (table.concat(Rules.ItemFate(item, s), ", "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+	end
+
+	it("always says something, even for protected items", function()
+		local t = text(junk(5, { quality = 2 }), helper.settings({ dryRun = false }))
+		assert.equals("looted, never destroyed (its quality is protected)", t)
+	end)
+
+	it("says gray items are sold with auto sell on", function()
+		local t = text(junk(5), helper.settings({ dryRun = false, autoSell = true }))
+		assert.truthy(t:find("sold at vendors (gray item)", 1, true))
+	end)
+
+	it("says what the lists do", function()
+		local s = helper.settings({ dryRun = false, neverLoot = { [5] = true }, vendor = { [6] = true }, neverPickUpTrash = true })
+		assert.truthy(text(junk(5), s):find("left on corpses (on your never-loot list)", 1, true))
+		local t = text(junk(6), s)
+		assert.truthy(t:find("^looted")) -- (picked up although trash isn't)
+		assert.truthy(t:find("on your always-sell list (auto sell is off)", 1, true))
+	end)
+
+	it("says when a quest item is for a quest you no longer have", function()
+		local item = junk(7, { quality = 1, classID = C.QUEST, isOldQuest = true })
+		local s = helper.settings({ dryRun = false })
+		assert.truthy(text(item, s):find("for a quest you no longer have", 1, true))
+		-- With the option on, the destroy line says it instead
+		local t = text(item, helper.settings({ dryRun = false, destroyOldQuestItems = true }))
+		assert.truthy(t:find("handed to you to destroy (for a quest you no longer have)", 1, true))
+	end)
+
+	it("says when Bag Bouncer is off or in dry run", function()
+		assert.equals("off: the game loots as usual", text(junk(5), helper.settings({ enabled = false })))
+		assert.truthy(text(junk(5), helper.settings({ dryRun = true })):find("dry run", 1, true))
+	end)
+end)
+
+describe("Rules.CorpseMark", function()
+	it("shows the best quality left, from Uncommon up", function()
+		local kind, best = Rules.CorpseMark({
+			{ quality = 2, wouldLoot = true }, { quality = 4, wouldLoot = false, name = "Epic" }, { quality = 3 },
+		})
+		assert.equals("quality", kind)
+		assert.equals("Epic", best.name)
+	end)
+
+	it("falls back to loot left that the rules would take", function()
+		assert.equals("loot", Rules.CorpseMark({ { quality = 0, wouldLoot = false }, { quality = 1, wouldLoot = true } }))
+		assert.equals("loot", Rules.CorpseMark({ { wouldLoot = true } })) -- money
+	end)
+
+	it("is done when nothing's left, or only what the rules leave", function()
+		assert.equals("done", Rules.CorpseMark({}))
+		assert.equals("done", Rules.CorpseMark(nil))
+		assert.equals("done", Rules.CorpseMark({ { quality = 0, wouldLoot = false }, { quality = 1, wouldLoot = false } }))
 	end)
 end)
 
@@ -272,6 +433,36 @@ describe("Rules.ListConflicts", function()
 		_, overrides, notes = Rules.ListConflicts("bank", junk(5), s, lists())
 		assert.same({}, overrides)
 		assert.same({ "bankOff" }, notes)
+	end)
+
+	it("lets the never-loot list go with any other list", function()
+		local all = lists({ whitelist = { [5] = true }, blacklist = { [5] = true }, bank = { [5] = true } })
+		local moves, overrides, notes = Rules.ListConflicts("neverLoot", junk(5, { quality = 4 }), s, all)
+		assert.same({}, moves)
+		assert.same({}, overrides)
+		assert.same({}, notes)
+	end)
+
+	it("keeps the always-sell list apart from always-destroy and send-to-bank", function()
+		local all = lists({ whitelist = { [5] = true }, blacklist = { [5] = true }, bank = { [5] = true }, vendor = {} })
+		local moves = Rules.ListConflicts("vendor", junk(5), helper.settings({ dryRun = false, autoSell = true }), all)
+		assert.same({ "blacklist", "bank" }, moves)
+		assert.same({ "vendor" }, (Rules.ListConflicts("blacklist", junk(5), s, lists({ vendor = { [5] = true } }))))
+		assert.same({ "vendor" }, (Rules.ListConflicts("bank", junk(5), s, lists({ vendor = { [5] = true } }))))
+	end)
+
+	it("says when an always-sell item won't be sold", function()
+		local _, _, notes = Rules.ListConflicts("vendor", junk(5, { sellPrice = 0 }), s, lists())
+		assert.same({ "noSellPrice", "sellOff" }, notes)
+		_, _, notes = Rules.ListConflicts("vendor", junk(5), helper.settings({ autoSell = true, dryRun = true }), lists())
+		assert.same({ "dryRunSell" }, notes)
+	end)
+
+	it("warns that a never-loot item stops skinning, and about dry run", function()
+		local _, _, notes = Rules.ListConflicts("neverLoot", junk(5), helper.settings({ dryRun = true, skinningMode = true }), lists())
+		assert.same({ "dryRunLoot", "skinning" }, notes)
+		_, _, notes = Rules.ListConflicts("neverLoot", junk(5), helper.settings({ enabled = false }), lists())
+		assert.same({ "lootOff" }, notes)
 	end)
 end)
 

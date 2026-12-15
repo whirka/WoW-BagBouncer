@@ -143,7 +143,77 @@ end
 
 ns.OnLoad(ApplyPosition)
 
+-- The reagent bag ---------------------------------------------------------------
+-- When the main bags are full, crafting reagents in them move to the reagent
+-- bag (if it has room), so loot fits. Moved by picking up and putting down,
+-- never by right-click (which would sell or bank the item at a vendor / bank).
+
+local MOVE_WAIT = 1.0 -- seconds to wait for a moved item to land
+
+-- A crafting reagent in the main bags (not profession bags: moving out of one
+-- frees no room for loot): bag, slot, info (or nil)
+local function ReagentInMainBags()
+	for bag = 0, ns.NUM_BAGS do
+		if ns.IsGeneralBag(bag) then
+			for slot = 1, ns.NumSlots(bag) do
+				local item = ns.BagItem(bag, slot)
+				if item and not item.locked then
+					local info = ns.ItemInfo(item.link or item.id)
+					if info.isCraftingReagent then return bag, slot, info end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Moves one crafting reagent from the main bags to the reagent bag. Calls
+-- done(true) once it has landed, or done(false) when nothing was moved.
+function ns.MoveOneReagent(done)
+	done = done or function() end
+	local db = ns.db
+	if not (db and db.enabled and db.bagSpace.reagentBag and ns.HasReagentBag()) then return done(false) end
+	if GetCursorInfo() or ns.DestroyBusy() or (ns.BankIsOpen and ns.BankIsOpen()) then return done(false) end
+	local target = ns.ReagentBagFreeSlot()
+	if not target then return done(false) end
+	local bag, slot, info = ReagentInMainBags()
+	if not bag then return done(false) end
+	ns.PickupBagItem(bag, slot)
+	if not GetCursorInfo() then return done(false) end
+	ns.PickupBagItem(ns.REAGENT_BAG, target)
+	if GetCursorInfo() then
+		ClearCursor() -- (the reagent bag wouldn't take it: back where it was)
+		return done(false)
+	end
+	ns.Log("Moved %s to the reagent bag to make room", ns.ItemText(info))
+	local waited = 0
+	local function Landed()
+		if not ns.BagItem(bag, slot) then return done(true) end
+		waited = waited + 0.1
+		if waited >= MOVE_WAIT then return done(false) end
+		C_Timer.After(0.1, Landed)
+	end
+	Landed()
+end
+
+-- With the main bags full: move every reagent that fits
+local moving = false
+local function MoveReagentsIfFull()
+	if moving or ns.looting or ns.FreeSlots() > 0 then return end
+	moving = true
+	local function step()
+		ns.MoveOneReagent(function(ok)
+			if ok then return C_Timer.After(0.1, step) end
+			moving = false
+		end)
+	end
+	step()
+end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("BAG_UPDATE_DELAYED")
-f:SetScript("OnEvent", function() ns.CheckBagSpace() end)
+f:SetScript("OnEvent", function()
+	MoveReagentsIfFull()
+	ns.CheckBagSpace()
+end)

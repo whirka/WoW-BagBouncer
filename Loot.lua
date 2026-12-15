@@ -81,6 +81,19 @@ local function Filled(slot)
 	return GetLootSlotLink(slot) ~= nil
 end
 
+-- For Sparkles.lua: the open loot window's slots
+ns.LootSlots = {
+	Filled = Filled,
+	IsItem = IsItemSlot,
+	Describe = Describe,
+	-- Whether Bag Bouncer left this slot on purpose in this window
+	LeftOnPurpose = function(slot) return session ~= nil and session.left[slot] == true end,
+}
+
+local function NoteLootState()
+	if ns.NoteLootState then ns.NoteLootState() end
+end
+
 -- Skinnable corpses -------------------------------------------------------------
 -- A corpse that can be skinned (or gathered with herbalism, mining or
 -- engineering) says so in its tooltip. Its tooltip can only be read while it's
@@ -184,16 +197,29 @@ end
 local function Context(info, slot, free)
 	local db = ns.db
 	free = free or ns.FreeSlots()
-	local skinning = false
-	if db.skinningMode and free <= 1 and SlotSkinnable(slot) then
-		skinning = Rules.SkinningActive(true, free, CanSkin())
+	local skinning, skinnable = false, false
+	if db.skinningMode and free <= 1 then
+		skinnable = SlotSkinnable(slot)
+		if skinnable then skinning = Rules.SkinningActive(true, free, CanSkin()) end
 	end
+	local mayMakeRoom = Rules.MayMakeRoom(db.skinningMode, skinnable, session and session.declined)
 	return {
+		neverLoot = Rules.NeverLoot(info.id, db),
+		onSellList = Rules.OnSellList(info.id, db),
 		neverPickUpTrash = db.neverPickUpTrash,
-		exchange = db.exchangeTrash,
-		skinning = skinning,
-		room = free > 0 or ns.StackRoom(info.id, info.count, info.maxStack),
+		exchange = db.exchangeTrash and mayMakeRoom,
+		skinning = skinning and mayMakeRoom,
+		room = free > 0 or ns.StackRoom(info.id, info.count, info.maxStack)
+			or (info.isCraftingReagent and ns.ReagentBagFreeSlot() ~= nil), -- (the game puts reagents there itself)
 	}
+end
+
+-- What to do with a corpse's item: verdict, why, ctx, action
+local function Decide(info, slot, free)
+	local verdict, why = Rules.Classify(info, ns.db)
+	local ctx = Context(info, slot, free)
+	if ctx.neverLoot then why = "on your never-loot list" end
+	return verdict, why, ctx, Rules.LootAction(verdict, ctx)
 end
 
 -- Calls done() once the loot slot is empty, or after a timeout
@@ -218,6 +244,12 @@ local function WhenInBags(id, fn, tries)
 	C_Timer.After(0.1, function() WhenInBags(id, fn, tries - 1) end)
 end
 
+-- After a destroy that didn't happen (the player said no, or put it back),
+-- this loot window asks no more
+local function NoteRefused(ok)
+	if not ok and session then session.declined = true end
+end
+
 -- Loots a slot, then destroys what it looted
 local function LootAndDestroy(slot, info, reason, done)
 	ns.QuietNextLoot(info.id)
@@ -228,7 +260,11 @@ local function LootAndDestroy(slot, info, reason, done)
 			local bagInfo = ns.DescribeBagItem(bag, bagSlot)
 			-- Only destroy what the rules still allow (a stack may hold more of it)
 			if Rules.Classify(bagInfo, ns.db) == "keep" then return done() end
-			if not ns.RequestDestroy({ bag = bag, slot = bagSlot, info = bagInfo, reason = reason, onDone = done }) then
+			local function onDone(ok)
+				NoteRefused(ok)
+				done()
+			end
+			if not ns.RequestDestroy({ bag = bag, slot = bagSlot, info = bagInfo, reason = reason, onDone = onDone }) then
 				done()
 			end
 		end)
@@ -241,7 +277,11 @@ local function DestroyCheapest(reason, opts, then_)
 	if not cheapest then return then_(false) end
 	local queued = ns.RequestDestroy({
 		bag = cheapest.bag, slot = cheapest.slot, info = cheapest.info, reason = reason,
-		quiet = opts.quiet, forItem = opts.forItem, onDone = then_,
+		quiet = opts.quiet, forItem = opts.forItem,
+		onDone = function(ok)
+			NoteRefused(ok)
+			then_(ok)
+		end,
 	})
 	if not queued then then_(false) end
 end
@@ -255,9 +295,15 @@ local function HandleSlot(slot, done)
 	end
 	local info, locked = Describe(slot)
 	if not info or locked then return done() end
-	local verdict, why = Rules.Classify(info, ns.db)
-	local ctx = Context(info, slot)
-	local action = Rules.LootAction(verdict, ctx)
+	local verdict, why, ctx, action = Decide(info, slot)
+
+	-- No room: first try moving a reagent to the reagent bag, then look again
+	if not ctx.room and action ~= "leave" and session and not session.noReagentMove then
+		return ns.MoveOneReagent(function(ok)
+			if not ok and session then session.noReagentMove = true end
+			HandleSlot(slot, done)
+		end)
+	end
 	ns.Log("Loot %s: %s (%s) -> %s", ns.ItemText(info), verdict, why, action)
 
 	if action == "loot" then
@@ -270,7 +316,7 @@ local function HandleSlot(slot, done)
 		-- Something to keep, but the bags are full: the cheapest trash goes
 		return DestroyCheapest("making room for " .. ns.ItemText(info), { forItem = info }, function(ok)
 			if not ok then
-				if not ns.BagTrash()[1] then ns.Print("Your bags are full and there's no trash in them to make room for %s.", ns.ItemText(info)) end
+				if not (session and session.declined) and not ns.BagTrash()[1] then ns.Print("Your bags are full and there's no trash in them to make room for %s.", ns.ItemText(info)) end
 				return done()
 			end
 			LootSlot(slot)
@@ -316,9 +362,7 @@ local function DryRun(numItems)
 		if IsItemSlot(slot) then
 			local info, locked = Describe(slot)
 			if info and not locked then
-				local verdict, why = Rules.Classify(info, ns.db)
-				local ctx = Context(info, slot)
-				local action = Rules.LootAction(verdict, ctx)
+				local verdict, why, _, action = Decide(info, slot)
 				local text
 				if action == "leave" then text = "would leave on the corpse (" .. why .. ")"
 				elseif action == "lootAndDestroy" then text = "would loot, then destroy (" .. (verdict == "destroy" and why or "skinning mode") .. ")"
@@ -350,6 +394,7 @@ end
 -- the window shows again if it was hidden.
 local function CloseIfOnlyLeft()
 	if not session or session.closed then return end
+	NoteLootState()
 	for slot = 1, GetNumLootItems() do
 		if Filled(slot) and not session.left[slot] then
 			SetLootWindowHidden(false)
@@ -361,6 +406,7 @@ end
 
 local function Finish()
 	ns.looting = false
+	NoteLootState()
 	C_Timer.After(0.6, CloseIfOnlyLeft)
 end
 
@@ -400,8 +446,7 @@ local function OnLootReady()
 			if not info then
 				LootSlot(slot)
 			elseif not locked then
-				local verdict = Rules.Classify(info, db)
-				if Rules.LootAction(verdict, Context(info, slot, free)) == "loot" then LootSlot(slot)
+				if select(4, Decide(info, slot, free)) == "loot" then LootSlot(slot)
 				else session.left[slot] = true end
 			end
 		end

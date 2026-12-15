@@ -47,6 +47,9 @@ read_globals = {
 	-- Loot
 	"GetNumLootItems", "GetLootSlotInfo", "GetLootSlotLink", "GetLootSlotType",
 	"LootSlot", "CloseLoot", "LootFrame", "GetLootSourceInfo", "ToggleAllBags", "OpenAllBags",
+	"NUM_CONTAINER_FRAMES", "ContainerFrameCombinedBags", "ContainerFrame_Update",
+	"GetInboxNumItems", "GetInboxHeaderInfo", "GetInboxItem", "GetInboxItemLink", "TakeInboxMoney", "TakeInboxItem",
+	"ATTACHMENTS_MAX_RECEIVE", "IsShiftKeyDown",
 	"UnitGUID", "UnitIsDead", "issecretvalue",
 	"GetProfessions", "GetProfessionInfo", "GetNumSkillLines", "GetSkillLineInfo", "GetSpellInfo", "LOOT_SLOT_ITEM", "LOOT_SLOT_NONE", "IsModifiedClick",
 

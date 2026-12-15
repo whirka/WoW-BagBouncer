@@ -14,12 +14,18 @@ Tired of full bags of gray junk? **Bag Bouncer** loots for you and follows your 
 
 - **Never-destroy and always-destroy lists.** Drag an item in, shift-click it, or type `/bb keep` or `/bb junk` with the item.
 - **Never pick up trash.** Gray items stay on the corpse.
+- **Auto sell** (optional). Talk to a vendor and your gray items, plus anything on your always-sell list, are sold for you. Grays you protect are kept.
+- **Bag markers.** In your bags, items that will be sold show a gold coin (or are grayed out), and quest items for quests you no longer have show a check mark (needs Questie).
+- **Tooltips that tell you.** Every item's tooltip says what Bag Bouncer will do with it: looted or left, destroyed or never, sold, or moved to the bank.
+- **Never-loot list.** Items you never want picked up stay on the corpse, whatever their quality. Add them with `/bb leave` and the item, or in the options.
 - **Make room.** When your bags are full, the cheapest trash you carry is handed to you for destroying to make room for something you keep (like the leather you just skinned), or for trash worth more.
-- **Skinning mode** (for skinners carrying a skinning knife). With one free slot or none, trash on a skinnable corpse is looted and handed to you to destroy, so the corpse empties and can be skinned. Corpses that can't be skinned are left alone.
-- **Loot toasts** for items looted, exchanged, destroyed and moved to the bank. Put them above or below your character, at the lower right, or at the top of the screen.
+- **Skinning mode** (for skinners carrying a skinning knife). With one free slot or none, trash on a skinnable corpse is looted and handed to you to destroy, so the corpse empties and can be skinned. Corpses that can't be skinned are left alone, and nothing is handed to you to destroy for them.
+- **Corpse sparkles.** Point at, target or face (gamepad) a corpse you've opened, and a sparkle shows its color: purple, blue or green when an item of that quality is still on it, gold when something you'd pick up is still there, gray when nothing's left you'd pick up. Its tooltip says the same and lists what you'd still pick up.
+- **Loot toasts** for items looted, exchanged, destroyed, moved to the bank and sold. Put them above or below your character, at the lower right, or at the top of the screen.
 - **Open clams and other containers** (optional) a moment after you loot and when you open your bags. Locked boxes are never opened, and nothing is opened while a vendor, the bank, the mailbox or a trade is open.
 - **Hide the loot window** while Bag Bouncer loots for you. It comes back if something you might want is left on the corpse.
-- **Bag space warnings.** A heads-up when your bags drop to the number of free slots you choose (1 to 10), and a small icon at the lower right while they're full.
+- **Bag space warnings.** A heads-up when your bags drop to the number of free slots you choose (1 to 10), and a small icon at the lower right while they're full. When your main bags fill up, crafting reagents move to your reagent bag if it has room.
+- **Mailbox looting** (optional). Opening the mailbox takes your money and items for you, stopping when your bags are full. Cash-on-delivery mail is never touched; hold Shift to skip it once.
 - **Bank helper.** Moves crafting materials, or any items or types you choose, to the bank when you open it, and stops the moment the bank closes. Items on your send-to-bank list are also never offered for destroying.
 - **Finished quest items.** With Questie installed, optionally get quest items handed to you to destroy once every quest that uses them is completed. Items that start a quest, and anything Questie doesn't know, are never offered.
 
@@ -44,6 +50,9 @@ Tired of full bags of gray junk? **Bag Bouncer** loots for you and follows your 
 | `/bb keep <item>` / `/bb unkeep <item>` | Never-destroy list |
 | `/bb junk <item>` / `/bb unjunk <item>` | Always-destroy list |
 | `/bb bank <item>` / `/bb unbank <item>` | Send-to-bank list |
+| `/bb leave <item>` / `/bb unleave <item>` | Never-loot list (always left on the corpse) |
+| `/bb sell <item>` / `/bb unsell <item>` | Always-sell list |
+| `/bb autosell [on\|off]` | Sell gray items and the always-sell list at vendors |
 | `/bb why <item>` | What would happen to an item, and why |
 | `/bb list` | Shows your lists |
 | `/bb destroyed [number]` | What was destroyed or exchanged recently (and, in dry run, what would have been) |
@@ -51,7 +60,9 @@ Tired of full bags of gray junk? **Bag Bouncer** loots for you and follows your 
 | `/bb dryrun` | Turns dry run on or off |
 | `/bb skin` | Turns skinning mode on or off |
 | `/bb scan` | Checks your bags for items to destroy now |
+| `/bb open` | Opens a clam or other container now, or says why it can't |
 | `/bb toast` | Shows test toasts |
+| `/bb sparkle` | Shows the corpse sparkle's colors |
 
 ## Good to know
 

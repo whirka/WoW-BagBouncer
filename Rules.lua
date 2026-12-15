@@ -133,15 +133,17 @@ function Rules.OverLimit(times, now, limit, window)
 	return limit ~= nil and #times >= limit
 end
 
--- What clashes with adding an item to a list ("whitelist", "blacklist" or
--- "bank").
--- item: { id, quality, classID, subclassID, isBound, bindType }
--- s: the settings; lists: { whitelist = set, blacklist = set, bank = set }
+-- What clashes with adding an item to a list ("whitelist", "blacklist",
+-- "bank", "neverLoot" or "vendor").
+-- item: { id, quality, classID, subclassID, isBound, bindType, sellPrice }
+-- s: the settings; lists: { whitelist, blacklist, bank, vendor = set }
 -- Returns three lists:
---   moves: lists it must come off ("whitelist" / "blacklist" / "bank")
+--   moves: lists it must come off ("whitelist" / "blacklist" / "bank" / "vendor")
 --   overrides: protections the always-destroy list will beat
 --     ({ kind = "quality" | "type" | "bound", detail = quality or type key })
---   notes: settings the player may want to change ("enabled", "dryRun", "bankOff")
+--   notes: settings the player may want to change ("enabled", "dryRun",
+--     "bankOff", "lootOff", "dryRunLoot", "skinning", "noSellPrice",
+--     "sellAddonOff", "sellOff", "dryRunSell")
 -- Moves and overrides need the player's OK; notes are only said.
 function Rules.ListConflicts(which, item, s, lists)
 	local moves, overrides, notes = {}, {}, {}
@@ -149,6 +151,7 @@ function Rules.ListConflicts(which, item, s, lists)
 	if which == "blacklist" then
 		if lists.whitelist[id] then table.insert(moves, "whitelist") end
 		if lists.bank[id] then table.insert(moves, "bank") end
+		if lists.vendor and lists.vendor[id] then table.insert(moves, "vendor") end
 		if item.quality and item.quality >= (s.protectQuality or Rules.COMMON) then
 			table.insert(overrides, { kind = "quality", detail = item.quality })
 		end
@@ -161,7 +164,21 @@ function Rules.ListConflicts(which, item, s, lists)
 		if lists.blacklist[id] then table.insert(moves, "blacklist") end
 	elseif which == "bank" then
 		if lists.blacklist[id] then table.insert(moves, "blacklist") end
+		if lists.vendor and lists.vendor[id] then table.insert(moves, "vendor") end
 		if not (s.bank and s.bank.enabled) then table.insert(notes, "bankOff") end
+	elseif which == "vendor" then
+		-- Sold, so not destroyed and not banked; never-destroy fits (selling isn't destroying)
+		if lists.blacklist[id] then table.insert(moves, "blacklist") end
+		if lists.bank[id] then table.insert(moves, "bank") end
+		if item.sellPrice == 0 then table.insert(notes, "noSellPrice") end
+		if not s.enabled then table.insert(notes, "sellAddonOff")
+		elseif not s.autoSell then table.insert(notes, "sellOff")
+		elseif s.dryRun then table.insert(notes, "dryRunSell") end
+	elseif which == "neverLoot" then
+		-- No list clashes: never looting fits with any of them
+		if not s.enabled then table.insert(notes, "lootOff")
+		elseif s.dryRun then table.insert(notes, "dryRunLoot") end
+		if s.skinningMode then table.insert(notes, "skinning") end
 	end
 	return moves, overrides, notes
 end
@@ -195,13 +212,15 @@ function Rules.ShouldExchange(lootValue, cheapest)
 end
 
 -- What to do with one item on a corpse.
--- ctx: neverPickUpTrash, exchange (option on), skinning (mode on AND bags
--- nearly full), room (the item fits in the bags)
+-- ctx: neverLoot (on the never-loot list), onSellList (on the always-sell
+-- list: picked up even when trash isn't), neverPickUpTrash, exchange (option
+-- on), skinning (mode on AND bags nearly full), room (the item fits in the bags)
 -- Returns "loot", "leave", "exchange" (destroy cheaper bag trash, then loot),
 -- "makeRoom" (an item to keep that doesn't fit: destroy the cheapest bag
 -- trash, then loot) or "lootAndDestroy" (loot it, then destroy it, to clear
 -- the corpse).
 function Rules.LootAction(verdict, ctx)
+	if ctx.neverLoot then return "leave" end -- (even in skinning mode: the player said never)
 	if verdict == "keep" then
 		if not ctx.room and (ctx.exchange or ctx.skinning) then return "makeRoom" end
 		return "loot"
@@ -211,11 +230,176 @@ function Rules.LootAction(verdict, ctx)
 		return "lootAndDestroy"
 	end
 	if verdict == "destroy" then return "leave" end
-	if ctx.neverPickUpTrash then return "leave" end
+	if ctx.neverPickUpTrash and not ctx.onSellList then return "leave" end
 	if ctx.room then return "loot" end
 	if ctx.exchange then return "exchange" end
 	return "loot" -- the game says the bags are full, as it would without the addon
 end
+
+-- Whether an item is on the never-loot list (always left on the corpse)
+function Rules.NeverLoot(id, s)
+	return id ~= nil and s ~= nil and s.neverLoot ~= nil and s.neverLoot[id] == true
+end
+
+-- Whether an item is on the always-sell list
+function Rules.OnSellList(id, s)
+	return id ~= nil and s ~= nil and s.vendor ~= nil and s.vendor[id] == true
+end
+
+-- Whether an item moves to the bank when it opens (whether moving is on aside)
+function Rules.ShouldBank(item, s)
+	local bank = s and s.bank
+	if not (item and item.id and bank) then return false end
+	if bank.items and bank.items[item.id] then return true end
+	if bank.neverDestroyList and s.whitelist and s.whitelist[item.id] then return true end
+	local t = Rules.TypeOf(item.classID, item.subclassID)
+	return t ~= nil and bank.types ~= nil and bank.types[t] == true
+end
+
+-- Why auto sell would sell an item at a vendor, or nil (whether auto sell is
+-- on aside). Only items with a vendor price. The always-sell list; else gray
+-- items, unless they're on the never-destroy or send-to-bank list or of a
+-- protected type (gray quest items and the like).
+function Rules.SellReason(item, s)
+	if not (item and item.id and s) then return nil end
+	if not item.sellPrice or item.sellPrice <= 0 then return nil end
+	if Rules.OnSellList(item.id, s) then return "on your always-sell list" end
+	if item.quality ~= Rules.POOR then return nil end
+	if s.whitelist and s.whitelist[item.id] then return nil end
+	if s.bank and s.bank.items and s.bank.items[item.id] then return nil end
+	local t = Rules.TypeOf(item.classID, item.subclassID)
+	if t and s.protectTypes and s.protectTypes[t] then return nil end
+	return "gray item"
+end
+
+-- How bag slots show items auto sell will sell
+Rules.SELL_MARKS = {
+	coin = { label = "Gold coin" },
+	gray = { label = "Grayed out" },
+	both = { label = "Gold coin and grayed out" },
+	off = { label = "Don't mark" },
+}
+Rules.SELL_MARK_ORDER = { "coin", "gray", "both", "off" }
+
+-- Which markers a bag slot's item gets: { coin, gray, oldQuest }.
+-- item: as for SellReason, plus isOldQuest. Nothing while Bag Bouncer is off.
+function Rules.BagMarks(item, s)
+	local m = { coin = false, gray = false, oldQuest = false }
+	if not (item and item.id and s and s.enabled) then return m end
+	local marks = s.bagMarks or {}
+	local style = marks.sell or "coin"
+	if s.autoSell and style ~= "off" and Rules.SellReason(item, s) then
+		m.coin = style == "coin" or style == "both"
+		m.gray = style == "gray" or style == "both"
+	end
+	m.oldQuest = marks.oldQuest ~= false and item.isOldQuest == true
+	return m
+end
+
+-- "1g 2s 3c" for an amount of copper
+function Rules.MoneyText(copper)
+	copper = math.floor(copper or 0)
+	local g, sv, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+	local parts = {}
+	if g > 0 then table.insert(parts, g .. "g") end
+	if sv > 0 then table.insert(parts, sv .. "s") end
+	if c > 0 or #parts == 0 then table.insert(parts, c .. "c") end
+	return table.concat(parts, " ")
+end
+
+-- What Bag Bouncer does with an item, for its tooltip and /bb why: a list of
+-- short phrases (with color codes), in the order loot, destroy, sell, bank.
+local GREEN, YELLOW, RED, GRAY, GOLD = "|cff40c040", "|cffc0c040", "|cffff4040", "|cffa0a0a0", "|cffffd100"
+local function Colored(color, text, why)
+	return color .. text .. "|r" .. (why and (" (" .. why .. ")") or "")
+end
+function Rules.ItemFate(item, s)
+	if not (item and item.id and s) then return {} end
+	if not s.enabled then return { Colored(GRAY, "off: the game loots as usual") } end
+	local out = {}
+	local verdict, why = Rules.Classify(item, s)
+	local onSellList = Rules.OnSellList(item.id, s)
+	-- On a corpse
+	if Rules.NeverLoot(item.id, s) then
+		table.insert(out, Colored(GRAY, "left on corpses", "on your never-loot list"))
+	elseif verdict == "destroy" then
+		table.insert(out, Colored(GRAY, "left on corpses"))
+	elseif verdict == "trash" and s.neverPickUpTrash and not onSellList then
+		table.insert(out, Colored(GRAY, "left on corpses", "you never pick up trash"))
+	else
+		table.insert(out, Colored(GREEN, "looted"))
+	end
+	-- A quest item for quests the player is done with
+	if item.isOldQuest and verdict ~= "destroy" then
+		table.insert(out, Colored(YELLOW, "for a quest you no longer have"))
+	end
+	-- Destroying
+	if verdict == "keep" then
+		table.insert(out, Colored(GREEN, "never destroyed", why))
+	elseif verdict == "destroy" then
+		table.insert(out, Colored(RED, "handed to you to destroy", why))
+	else
+		table.insert(out, Colored(YELLOW, "trash", "may be handed to you to destroy to make room"))
+	end
+	-- Selling
+	local sell = Rules.SellReason(item, s)
+	if sell and s.autoSell then
+		table.insert(out, Colored(GOLD, "sold at vendors", sell))
+	elseif onSellList then
+		table.insert(out, Colored(GRAY, "on your always-sell list", (item.sellPrice == 0) and "vendors won't buy it" or "auto sell is off"))
+	end
+	-- Bank
+	if Rules.ShouldBank(item, s) then
+		if s.bank.enabled then table.insert(out, Colored(GREEN, "moved to the bank"))
+		elseif s.bank.items and s.bank.items[item.id] then
+			table.insert(out, Colored(GRAY, "on your send-to-bank list", "moving to the bank is off"))
+		end
+	end
+	if s.dryRun then table.insert(out, Colored(GRAY, "dry run: only said, not done")) end
+	return out
+end
+
+-- Whether a loot window may destroy bag items to make room (exchanges, room
+-- for kept items, skinning mode). Not after the player said no in this
+-- window, and, while skinning mode is on, only on corpses that can be skinned:
+-- skinning mode means "make room only where it matters".
+function Rules.MayMakeRoom(skinningMode, skinnable, declinedHere)
+	if declinedHere then return false end
+	if skinningMode and skinnable ~= true then return false end
+	return true
+end
+
+-- Whether the player's rules would pick up an item with this verdict (left
+-- aside: room in the bags). id: the item, for the never-loot list.
+function Rules.WouldLoot(verdict, s, id)
+	if Rules.NeverLoot(id, s) then return false end
+	if verdict == "keep" then return true end
+	if verdict == "destroy" then return false end
+	return not (s and s.neverPickUpTrash) or Rules.OnSellList(id, s)
+end
+
+-- The mark for a corpse that has been opened, from what's still on it.
+-- items: { quality (nil for money and the like), wouldLoot } each.
+-- Returns "quality" and the best item, when something Uncommon or better is
+-- left (the best quality shows); else "loot" when something the rules would
+-- loot is left; else "done" (nothing left, or only what the rules leave).
+function Rules.CorpseMark(items)
+	local best, wouldLoot = nil, false
+	for _, it in ipairs(items or {}) do
+		if it.quality and it.quality >= Rules.UNCOMMON and (not best or it.quality > best.quality) then best = it end
+		if it.wouldLoot then wouldLoot = true end
+	end
+	if best then return "quality", best end
+	if wouldLoot then return "loot" end
+	return "done"
+end
+
+-- Where the corpse sparkle shows
+Rules.SPARKLE_POSITIONS = {
+	above = { label = "Above your character", x = 0, y = 90 },
+	below = { label = "Below your character", x = 0, y = -110 },
+}
+Rules.SPARKLE_POSITION_ORDER = { "above", "below" }
 
 -- Skinning mode kicks in when the bags have one free slot or none, and only
 -- for items from a corpse that can be skinned
@@ -278,10 +462,11 @@ end
 -- coins). c: { id, hasLoot (the game says it holds loot), lines (its tooltip's
 -- left texts, or nil), skipped (failed to open earlier this session) }.
 -- markers: { openable = "<Right Click to Open>", locked = "Locked" }.
--- Never: locked boxes, items on the always-destroy or send-to-bank lists.
+-- Never: locked boxes, items on the always-destroy, send-to-bank or
+-- always-sell lists.
 function Rules.ShouldOpen(c, s, markers)
 	if not (c and c.id and s) or c.skipped then return false end
-	if s.blacklist[c.id] or (s.bank and s.bank.items[c.id]) then return false end
+	if s.blacklist[c.id] or (s.bank and s.bank.items[c.id]) or Rules.OnSellList(c.id, s) then return false end
 	local openable = c.hasLoot == true
 	for _, line in ipairs(c.lines or {}) do
 		if markers.locked and line == markers.locked then return false end

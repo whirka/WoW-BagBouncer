@@ -172,6 +172,11 @@ function ns.RequestDestroy(req)
 	return true
 end
 
+-- Whether the player turned down destroying this item this session
+function ns.WasDeclined(id)
+	return declined[id] == true
+end
+
 function ns.DestroyBusy()
 	return current ~= nil or #queue > 0
 end

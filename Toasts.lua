@@ -17,6 +17,7 @@ local KINDS = {
 	warning = { tag = "Warning", color = { 1, 0.55, 0.1 } },
 	-- dest: an arrow and this icon at the right (where the item went)
 	banked = { tag = "Moved to the bank", color = { 0.4, 0.75, 1 }, dest = "Interface\\Icons\\INV_Box_02" },
+	sold = { tag = "Sold", color = { 1, 0.82, 0 }, dest = "Interface\\Icons\\INV_Misc_Coin_01" },
 }
 
 local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
@@ -119,7 +120,7 @@ end
 
 -- Shows a toast.
 -- info: from ns.ItemInfo; kind: a key of KINDS ("looted", "exchanged",
--- "destroyed", "banked", "dryrun", "warning");
+-- "destroyed", "banked", "sold", "dryrun", "warning");
 -- text: the second line (what happened), optional
 function ns.Toast(kind, info, count, text)
 	local db = ns.db
@@ -199,6 +200,7 @@ function ns.TestToasts()
 		{ "exchanged", 4306, 2, "replaced Broken Fang" }, -- Silk Cloth
 		{ "destroyed", 3300, 1, "on your always-destroy list" }, -- Rabbit's Foot
 		{ "banked", 2318, 12 }, -- Light Leather
+		{ "sold", 4865, 3, "5c" }, -- Ruined Pelt
 		{ "dryrun", 2589, 3, "would leave on the corpse" }, -- Linen Cloth
 	}
 	local wasOn = ns.db.toasts.enabled

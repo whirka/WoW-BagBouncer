@@ -16,12 +16,7 @@ local VERIFY_POLL, VERIFY_TIMEOUT = 0.1, 1.5 -- waiting for a moved item to leav
 local bankOpen = false
 
 local function ShouldBank(info)
-	local bank = ns.db.bank
-	if not info.id then return false end
-	if bank.items[info.id] then return true end
-	if bank.neverDestroyList and ns.db.whitelist[info.id] then return true end
-	local t = Rules.TypeOf(info.classID, info.subclassID)
-	return t ~= nil and bank.types[t] == true
+	return Rules.ShouldBank(info, ns.db)
 end
 
 local function ToMove()

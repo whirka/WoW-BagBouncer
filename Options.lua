@@ -20,6 +20,7 @@ local refreshers = {}
 
 local function Refresh()
 	for _, fn in ipairs(refreshers) do fn() end
+	if ns.RefreshBagMarks then ns.RefreshBagMarks() end -- (settings change the markers)
 end
 
 local function Tooltip(frame, title, text)
@@ -226,7 +227,7 @@ do
 	local cb = NeedsAutoLoot(Check("Skinning mode", "Needs the Skinning profession and a skinning knife in your bags. "
 		.. "When your bags have one free slot or none and the corpse can be skinned, trash and always-destroy items are looted and then "
 		.. "handed to you to destroy, so the corpse empties. With no free slot, the cheapest trash in your bags is handed to you first to make room. "
-		.. "Other corpses are looted as usual. Bag Bouncer learns which creatures can be skinned from their tooltips as you target or "
+		.. "Other corpses are looted as usual, and nothing is handed to you to destroy for them, not even to make room. Bag Bouncer learns which creatures can be skinned from their tooltips as you target or "
 		.. "point at their corpses. Also: /bb skin",
 		function() return db().skinningMode end,
 		function(v) db().skinningMode = v end))
@@ -330,7 +331,25 @@ Check("Items looted", nil, function() return db().toasts.looted end, function(v)
 Check("Items exchanged", nil, function() return db().toasts.exchanged end, function(v) db().toasts.exchanged = v end, 20)
 Check("Items destroyed", nil, function() return db().toasts.destroyed end, function(v) db().toasts.destroyed = v end, 20)
 Check("Items moved to the bank", nil, function() return db().toasts.banked end, function(v) db().toasts.banked = v end, 20)
+Check("Items sold", nil, function() return db().toasts.sold end, function(v) db().toasts.sold = v end, 20)
 Button("Show test toasts", 160, 22, function() ns.TestToasts() end)
+y = y - 30
+
+Heading("Corpses you've opened")
+Note("Bag Bouncer can't draw on corpses, so this shows while you point at a corpse, target it, or face it with a gamepad. "
+	.. "Purple, blue or green: an item of that quality is still on it (the best one shows). Gold: something you'd pick up is still there. "
+	.. "Gray: nothing left you'd pick up.")
+Check("Show a sparkle", nil,
+	function() return db().sparkles.enabled end,
+	function(v) db().sparkles.enabled = v end)
+Cycle("Sparkle position", nil, Rules.SPARKLE_POSITION_ORDER,
+	function(v) return Rules.SPARKLE_POSITIONS[v] and Rules.SPARKLE_POSITIONS[v].label or "?" end,
+	function() return db().sparkles.position end,
+	function(v) db().sparkles.position = v; ns.TestSparkle() end)
+Check("Say what's left in the corpse's tooltip", nil,
+	function() return db().sparkles.tooltip end,
+	function(v) db().sparkles.tooltip = v end)
+Button("Show test sparkle", 160, 22, function() ns.TestSparkle() end)
 y = y - 30
 
 Heading("Bag space")
@@ -341,6 +360,11 @@ Check("Warn when my bags are almost full", "A toast (or a chat message, with toa
 Slider("Warn at this many free slots", nil, 1, 10,
 	function() return db().bagSpace.threshold end,
 	function(v) db().bagSpace.threshold = v end)
+Check("Move crafting reagents to my reagent bag when my bags are full",
+	"When your main bags fill up and your reagent bag has room, crafting reagents in your main bags move to the reagent bag. "
+	.. "While looting, this is tried before anything is handed to you to destroy to make room.",
+	function() return db().bagSpace.reagentBag end,
+	function(v) db().bagSpace.reagentBag = v end)
 Check("Show a small icon at the lower right while my bags are full", nil,
 	function() return db().bagSpace.fullIcon end,
 	function(v) db().bagSpace.fullIcon = v; ns.CheckBagSpace() end)
@@ -355,6 +379,27 @@ do
 	Button("Reset position", 120, 172, function() ns.ResetFullIconPosition() end)
 	y = y - 30
 end
+
+Heading("Vendor")
+Check("Sell gray items and the always-sell list at vendors", "When you talk to a vendor, sells them one at a time and stops as soon "
+	.. "as the vendor closes. Gray items on the never-destroy or send-to-bank lists, and gray items of a protected type (like quest items), "
+	.. "are kept. Changed your mind? Buy them back from the vendor's Buyback tab.",
+	function() return db().autoSell end,
+	function(v) db().autoSell = v end)
+Cycle("Mark items it will sell in your bags", "How the slots of items auto sell will sell look in your bags (the game's own bag windows).",
+	Rules.SELL_MARK_ORDER,
+	function(v) return Rules.SELL_MARKS[v] and Rules.SELL_MARKS[v].label or "?" end,
+	function() return db().bagMarks.sell end,
+	function(v) db().bagMarks.sell = v end)
+Check("Mark quest items for quests you no longer have", "A check mark on their bag slot, and a line in their tooltip. Needs Questie.",
+	function() return db().bagMarks.oldQuest end,
+	function(v) db().bagMarks.oldQuest = v end)
+
+Heading("Mailbox")
+Check("Take money and items from the mailbox when you open it", "One at a time, stopping when your bags are full or the mailbox closes. "
+	.. "Mail with cash on delivery is never touched (that would pay for it). Hold Shift while opening the mailbox to skip it once.",
+	function() return db().autoMail end,
+	function(v) db().autoMail = v end)
 
 Heading("Bank")
 Check("Move items to the bank when you open it", "Moves them one at a time, and stops as soon as the bank closes. "
@@ -375,19 +420,25 @@ end
 
 Heading("Item lists")
 Note("Add an item: drag it onto \"Drop item here\", or shift-click it (or type its ID) into the box and press Enter. "
-	.. "Items on the never-destroy and send-to-bank lists are never destroyed, so neither can share an item with the always-destroy list.")
+	.. "Items on the never-destroy and send-to-bank lists are never destroyed, so neither can share an item with the always-destroy list. "
+	.. "Items on the never-loot list are always left on the corpse, whatever the other lists say. "
+	.. "Items on the always-sell list are sold at vendors while auto sell is on (Vendor section).")
 
 local TABS = {
 	{ key = "whitelist", label = "Never destroy" },
 	{ key = "blacklist", label = "Always destroy" },
 	{ key = "bank", label = "Send to bank" },
+	{ key = "neverLoot", label = "Never loot" },
+	{ key = "vendor", label = "Always sell" },
 }
 local currentList = "whitelist"
 local tabButtons = {}
 local RefreshRows
 
 for i, tab in ipairs(TABS) do
-	local b = Button(tab.label, 140, 22 + (i - 1) * 146, function()
+	local col = (i - 1) % 3 -- three tabs a row
+	if col == 0 and i > 1 then y = y - 26 end
+	local b = Button(tab.label, 140, 22 + col * 146, function()
 		currentList = tab.key
 		RefreshRows()
 	end)

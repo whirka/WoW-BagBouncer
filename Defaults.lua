@@ -30,6 +30,18 @@ ns.DEFAULTS = {
 	-- Learned: the game only allows opening right after a key press or
 	-- click, so Bag Bouncer opens one each time you open your bags
 	openNeedsClick = false,
+	-- At a vendor, sell gray items and the always-sell list (one at a time,
+	-- stopping when the vendor closes)
+	autoSell = false,
+	-- Take money and items from the mailbox when it opens (never cash on
+	-- delivery; Shift held while opening skips it once)
+	autoMail = false,
+	-- Markers on bag slots: items auto sell will sell ("coin", "gray",
+	-- "both" or "off"), and quest items for quests you no longer have
+	bagMarks = {
+		sell = "coin",
+		oldQuest = true,
+	},
 
 	-- Safety
 	confirm = "always", -- "always" or "never" (some destroys always ask)
@@ -53,12 +65,23 @@ ns.DEFAULTS = {
 		exchanged = true,
 		destroyed = true,
 		banked = true,
+		sold = true,
+	},
+
+	-- Corpses you've opened: a coloured sparkle while you point at or face
+	-- one, and a line in its tooltip, saying what's left on it
+	sparkles = {
+		enabled = true,
+		tooltip = true,
+		position = "above",
 	},
 
 	bagSpace = {
 		warn = true, -- warn when the bags are almost full
 		threshold = 3, -- ...at this many free slots or fewer (1-10)
 		fullIcon = true, -- small icon at the lower right while the bags are full
+		-- With the main bags full, move crafting reagents to the reagent bag
+		reagentBag = true,
 	},
 
 	bank = {
@@ -70,7 +93,9 @@ ns.DEFAULTS = {
 
 	whitelist = { [6948] = true }, -- Hearthstone
 	blacklist = {},
+	neverLoot = {}, -- always left on the corpse
+	vendor = {}, -- always sold at vendors (with autoSell on)
 }
 
 -- Item lists: filled from the defaults only when missing, never merged
-ns.LIST_KEYS = { whitelist = true, blacklist = true, items = true }
+ns.LIST_KEYS = { whitelist = true, blacklist = true, neverLoot = true, vendor = true, items = true }

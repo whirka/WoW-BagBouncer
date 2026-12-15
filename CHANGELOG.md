@@ -1,5 +1,24 @@
 # Bag Bouncer
 
+## v0.2.0-beta
+
+- New option: take money and items from the mailbox when you open it, one at a time, with a toast for each item. It stops when your bags are full or the mailbox closes, and never touches mail with cash on delivery. Hold Shift while opening the mailbox to skip it once. Off by default: turn it on under Mailbox in the options.
+
+- New: auto sell. With it on, talking to a vendor sells your gray items and everything on your new always-sell list, one at a time, stopping as soon as the vendor closes. Gray items on your never-destroy or send-to-bank list, and gray items of a protected type (like quest items), are kept. Off by default: turn it on in the new Vendor section of the options or with `/bb autosell`. Add items to the always-sell list under "Always sell" in the options' item lists, or with `/bb sell <item>` (`/bb unsell <item>` takes one off). Items on it are picked up even when you never pick up trash. Each item sold shows a toast with what it fetched (turn off under Toasts in the options).
+- New: bag slot markers (in the game's own bag windows). Items auto sell will sell get a gold coin in the corner (or are grayed out, or both: your choice under Vendor in the options). Quest items for quests you no longer have get a check mark, and their tooltip says so (needs Questie).
+- Item tooltips now always say what Bag Bouncer does with the item: looted or left on corpses, never destroyed / trash / handed to you to destroy, sold at vendors, moved to the bank. `/bb why` says the same.
+
+- New: a never-loot list. Items on it are always left on the corpse, even items you'd otherwise keep, and even in skinning mode (so a corpse with one on it can't be skinned). Add items under "Never loot" in the options' item lists, or with `/bb leave <item>` (`/bb unleave <item>` takes one off). It only covers looting: an item from the list that's already in your bags isn't touched.
+
+- Fixed: a clam or other container that didn't open once (for example with full bags) wasn't tried again until you logged in again. Now it's tried again after two minutes, up to three times.
+- Fixed: containers could be missed when their details hadn't loaded yet, and weren't opened with your main bags full even when your reagent bag had room for what's inside.
+- New: `/bb open` opens a container right away, or says why it can't.
+- New: when your main bags are full and your reagent bag has room, crafting reagents in your main bags move to the reagent bag. While looting, this is tried before anything is handed to you to destroy to make room. On by default; turn it off under Bag space in the options.
+- Fixed: the reagent bag's free slots no longer count as room in your bags (for the bags-full warning, the full-bags icon and making room while looting). A reagent on a corpse still counts as fitting when your reagent bag has room.
+- New: sparkles for corpses you've opened. While you point at a corpse, target it or face it with a gamepad, a colored sparkle shows above your character: purple, blue or green when an item of that quality is still on it (the best one shows), gold when something you'd pick up is still there, gray when nothing's left you'd pick up. The corpse's tooltip says the same and lists what you'd still pick up. Addons can't draw on the corpse itself. Settings under "Corpses you've opened" in the options; `/bb sparkle` shows the colors.
+- Skinning mode: corpses that can't be skinned (and fishing) no longer ask to destroy anything, not even to make room. With your bags full, what doesn't fit stays where it is.
+- Fixed: saying no to destroying an item to make room asked again about the same item on the next corpse. Now a "No" stops the questions for that loot window, and that item isn't offered again until you log in again or `/reload`.
+
 ## v0.1.2-beta
 
 - New option: open clams and other containers for you, a moment after you loot and when you open your bags. Locked boxes are never opened, and nothing is opened in combat, with full bags, or while a vendor, the bank, the mailbox, a trade or the auction house is open. Off by default.
