@@ -134,7 +134,7 @@ function Rules.OverLimit(times, now, limit, window)
 end
 
 -- What clashes with adding an item to a list ("whitelist", "blacklist",
--- "bank", "neverLoot" or "vendor").
+-- "bank", "neverLoot", "vendor" or "sellNext").
 -- item: { id, quality, classID, subclassID, isBound, bindType, sellPrice }
 -- s: the settings; lists: { whitelist, blacklist, bank, vendor = set }
 -- Returns three lists:
@@ -170,6 +170,12 @@ function Rules.ListConflicts(which, item, s, lists)
 		-- Sold, so not destroyed and not banked; never-destroy fits (selling isn't destroying)
 		if lists.blacklist[id] then table.insert(moves, "blacklist") end
 		if lists.bank[id] then table.insert(moves, "bank") end
+		if item.sellPrice == 0 then table.insert(notes, "noSellPrice") end
+		if not s.enabled then table.insert(notes, "sellAddonOff")
+		elseif not s.autoSell then table.insert(notes, "sellOff")
+		elseif s.dryRun then table.insert(notes, "dryRunSell") end
+	elseif which == "sellNext" then
+		-- A one-off for this character: no list clashes, only what stops the sale
 		if item.sellPrice == 0 then table.insert(notes, "noSellPrice") end
 		if not s.enabled then table.insert(notes, "sellAddonOff")
 		elseif not s.autoSell then table.insert(notes, "sellOff")
@@ -257,12 +263,14 @@ function Rules.ShouldBank(item, s)
 end
 
 -- Why auto sell would sell an item at a vendor, or nil (whether auto sell is
--- on aside). Only items with a vendor price. The always-sell list; else gray
--- items, unless they're on the never-destroy or send-to-bank list or of a
--- protected type (gray quest items and the like).
+-- on aside). Only items with a vendor price. Items marked to sell
+-- (item.markedToSell: this character's sell-next-visit list) and the
+-- always-sell list; else gray items, unless they're on the never-destroy or
+-- send-to-bank list or of a protected type (gray quest items and the like).
 function Rules.SellReason(item, s)
 	if not (item and item.id and s) then return nil end
 	if not item.sellPrice or item.sellPrice <= 0 then return nil end
+	if item.markedToSell then return "marked to sell" end
 	if Rules.OnSellList(item.id, s) then return "on your always-sell list" end
 	if item.quality ~= Rules.POOR then return nil end
 	if s.whitelist and s.whitelist[item.id] then return nil end
@@ -281,14 +289,28 @@ Rules.SELL_MARKS = {
 }
 Rules.SELL_MARK_ORDER = { "coin", "gray", "both", "off" }
 
+-- The controller button borrowed while the bags are open: held, it marks the
+-- selected item to sell (game key names)
+Rules.MARK_BUTTONS = {
+	off = { label = "Off" },
+	PADRSTICK = { label = "R3 (press the right stick)" },
+	PADLSTICK = { label = "L3 (press the left stick)" },
+	PADRSHOULDER = { label = "R1 / RB" },
+	PADLSHOULDER = { label = "L1 / LB" },
+}
+-- (Not offered, tried 2026-12-18: Square and Triangle, which the Gamepad UI
+-- keeps while the bags are open, and L2 / R2, which don't work reliably. R3 works.)
+Rules.MARK_BUTTON_ORDER = { "off", "PADRSTICK", "PADLSTICK", "PADRSHOULDER", "PADLSHOULDER" }
+
 -- Which markers a bag slot's item gets: { coin, gray, oldQuest }.
 -- item: as for SellReason, plus isOldQuest. Nothing while Bag Bouncer is off.
+-- Items marked to sell show even with auto sell off (the player just marked them).
 function Rules.BagMarks(item, s)
 	local m = { coin = false, gray = false, oldQuest = false }
 	if not (item and item.id and s and s.enabled) then return m end
 	local marks = s.bagMarks or {}
 	local style = marks.sell or "coin"
-	if s.autoSell and style ~= "off" and Rules.SellReason(item, s) then
+	if style ~= "off" and (item.markedToSell or (s.autoSell and Rules.SellReason(item, s))) then
 		m.coin = style == "coin" or style == "both"
 		m.gray = style == "gray" or style == "both"
 	end
@@ -345,6 +367,8 @@ function Rules.ItemFate(item, s)
 	local sell = Rules.SellReason(item, s)
 	if sell and s.autoSell then
 		table.insert(out, Colored(GOLD, "sold at vendors", sell))
+	elseif item.markedToSell then
+		table.insert(out, Colored(GRAY, "marked to sell", (item.sellPrice == 0) and "vendors won't buy it" or "auto sell is off"))
 	elseif onSellList then
 		table.insert(out, Colored(GRAY, "on your always-sell list", (item.sellPrice == 0) and "vendors won't buy it" or "auto sell is off"))
 	end
@@ -382,16 +406,17 @@ end
 -- items: { quality (nil for money and the like), wouldLoot } each.
 -- Returns "quality" and the best item, when something Uncommon or better is
 -- left (the best quality shows); else "loot" when something the rules would
--- loot is left; else "done" (nothing left, or only what the rules leave).
+-- loot is left; else "left" (only what the rules leave); "empty" when nothing is.
 function Rules.CorpseMark(items)
+	if not items or #items == 0 then return "empty" end
 	local best, wouldLoot = nil, false
-	for _, it in ipairs(items or {}) do
+	for _, it in ipairs(items) do
 		if it.quality and it.quality >= Rules.UNCOMMON and (not best or it.quality > best.quality) then best = it end
 		if it.wouldLoot then wouldLoot = true end
 	end
 	if best then return "quality", best end
 	if wouldLoot then return "loot" end
-	return "done"
+	return "left"
 end
 
 -- Where the corpse sparkle shows

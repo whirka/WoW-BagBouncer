@@ -294,6 +294,12 @@ describe("Rules.SellReason", function()
 		assert.equals("on your always-sell list", Rules.SellReason(junk(5, { quality = 4 }), s2))
 		assert.is_nil(Rules.SellReason(junk(5, { quality = 4, sellPrice = 0 }), s2))
 	end)
+
+	it("sells items marked to sell, whatever else protects them", function()
+		local s2 = helper.settings({ whitelist = { [5] = true } })
+		assert.equals("marked to sell", Rules.SellReason(junk(5, { quality = 4, markedToSell = true }), s2))
+		assert.is_nil(Rules.SellReason(junk(5, { markedToSell = true, sellPrice = 0 }), s2))
+	end)
 end)
 
 describe("Rules.BagMarks", function()
@@ -304,6 +310,13 @@ describe("Rules.BagMarks", function()
 		assert.same({ coin = true, gray = true, oldQuest = false }, Rules.BagMarks(junk(5), on))
 		on.bagMarks.sell = "off"
 		assert.same({ coin = false, gray = false, oldQuest = false }, Rules.BagMarks(junk(5), on))
+	end)
+
+	it("marks items marked to sell, even with auto sell off", function()
+		assert.is_true(Rules.BagMarks(junk(5, { quality = 3, markedToSell = true }), helper.settings()).coin)
+		local s = helper.settings()
+		s.bagMarks.sell = "off"
+		assert.is_false(Rules.BagMarks(junk(5, { markedToSell = true }), s).coin)
 	end)
 
 	it("marks nothing to sell with auto sell off, or for items it keeps", function()
@@ -318,6 +331,13 @@ describe("Rules.BagMarks", function()
 		s.bagMarks.oldQuest = false
 		assert.is_false(Rules.BagMarks(item, s).oldQuest)
 		assert.is_false(Rules.BagMarks(item, helper.settings({ enabled = false })).oldQuest)
+	end)
+end)
+
+describe("Rules.MARK_BUTTONS", function()
+	it("has a label for every choice, starting with off", function()
+		assert.equals("off", Rules.MARK_BUTTON_ORDER[1])
+		for _, key in ipairs(Rules.MARK_BUTTON_ORDER) do assert.is_string(Rules.MARK_BUTTONS[key].label) end
 	end)
 end)
 
@@ -337,6 +357,12 @@ describe("Rules.ItemFate", function()
 	it("always says something, even for protected items", function()
 		local t = text(junk(5, { quality = 2 }), helper.settings({ dryRun = false }))
 		assert.equals("looted, never destroyed (its quality is protected)", t)
+	end)
+
+	it("says marked items are sold, or why not", function()
+		local item = junk(5, { quality = 2, markedToSell = true })
+		assert.truthy(text(item, helper.settings({ dryRun = false, autoSell = true })):find("sold at vendors (marked to sell)", 1, true))
+		assert.truthy(text(item, helper.settings({ dryRun = false })):find("marked to sell (auto sell is off)", 1, true))
 	end)
 
 	it("says gray items are sold with auto sell on", function()
@@ -381,10 +407,13 @@ describe("Rules.CorpseMark", function()
 		assert.equals("loot", Rules.CorpseMark({ { wouldLoot = true } })) -- money
 	end)
 
-	it("is done when nothing's left, or only what the rules leave", function()
-		assert.equals("done", Rules.CorpseMark({}))
-		assert.equals("done", Rules.CorpseMark(nil))
-		assert.equals("done", Rules.CorpseMark({ { quality = 0, wouldLoot = false }, { quality = 1, wouldLoot = false } }))
+	it("is empty when nothing's left", function()
+		assert.equals("empty", Rules.CorpseMark({}))
+		assert.equals("empty", Rules.CorpseMark(nil))
+	end)
+
+	it("is left when only what the rules leave is still there", function()
+		assert.equals("left", Rules.CorpseMark({ { quality = 0, wouldLoot = false }, { quality = 1, wouldLoot = false } }))
 	end)
 end)
 
@@ -395,6 +424,14 @@ describe("Rules.ListConflicts", function()
 		return l
 	end
 	local s = helper.settings({ dryRun = false })
+
+	it("only notes what stops a sale when marking an item to sell", function()
+		local moves, overrides, notes = Rules.ListConflicts("sellNext", junk(5, { quality = 4 }), s,
+			lists({ blacklist = { [5] = true }, vendor = { [5] = true } }))
+		assert.same({}, moves)
+		assert.same({}, overrides)
+		assert.same({ "sellOff" }, notes)
+	end)
 
 	it("finds nothing for plain trash", function()
 		local moves, overrides, notes = Rules.ListConflicts("blacklist", junk(5), s, lists())

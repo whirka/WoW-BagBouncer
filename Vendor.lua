@@ -1,5 +1,6 @@
 -- Bag Bouncer: auto sell. When a vendor window opens (with the option on),
--- sells gray items and the always-sell list (Rules.SellReason), one at a time
+-- sells gray items, items marked to sell and the always-sell list
+-- (Rules.SellReason), one at a time
 -- so the bags keep up, and stops the moment the vendor closes: selling is the
 -- same action as right-clicking the item, which elsewhere would use or equip it.
 
@@ -43,8 +44,18 @@ local function SellAll()
 	end
 	selling, blocked = true, false
 	local sold, earned = 0, 0
+	local soldIDs = {}
 	local function Stop(why)
 		selling = false
+		-- A mark is for one visit: it goes once none of the item is left
+		local marks = ns.charDB and ns.charDB.sellNext
+		for id in pairs(soldIDs) do
+			if marks and marks[id] and not ns.FindBagItem(id) then marks[id] = nil end
+		end
+		if next(soldIDs) then
+			if ns.RefreshOptions then ns.RefreshOptions() end
+			if ns.RefreshBagMarks then ns.RefreshBagMarks() end
+		end
 		if why then ns.Log("Sell: stopped after %d item(s): %s", sold, why) end
 		if sold > 0 then ns.Print("Sold %d item(s) for %s.", sold, Rules.MoneyText(earned)) end
 		if blocked then ns.Print("The game didn't let Bag Bouncer sell here. Sell the rest by right-clicking them.") end
@@ -67,6 +78,7 @@ local function SellAll()
 			local left = (item and item.id == m.info.id) and (item.count or 1) or 0
 			if left < before then
 				sold = sold + 1
+				soldIDs[m.info.id] = true
 				local price = (m.info.sellPrice or 0) * (before - left)
 				earned = earned + price
 				ns.Toast("sold", m.info, before - left, Rules.MoneyText(price))

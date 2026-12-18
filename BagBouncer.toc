@@ -6,6 +6,7 @@
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 ## Category: Inventory
 ## SavedVariables: BagBouncerDB
+## SavedVariablesPerCharacter: BagBouncerCharDB
 ## OptionalDeps: QuestieDB, Questie
 ## X-Curse-Project-ID: 1849172
 ## X-Website: https://github.com/whirka/WoW-BagBouncer

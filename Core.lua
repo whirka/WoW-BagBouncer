@@ -36,6 +36,9 @@ local function InitDB()
 	BagBouncerDB = BagBouncerDB or {}
 	Rules.FillDefaults(BagBouncerDB, ns.DEFAULTS, ns.LIST_KEYS)
 	ns.db = BagBouncerDB
+	BagBouncerCharDB = BagBouncerCharDB or {}
+	Rules.FillDefaults(BagBouncerCharDB, ns.CHAR_DEFAULTS, ns.LIST_KEYS)
+	ns.charDB = BagBouncerCharDB
 end
 
 -- Items, tolerant of API differences between client versions -----------------
@@ -45,7 +48,7 @@ local GetInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInst
 
 -- What the rules need to know about an item (a link or an ID). quality is nil
 -- while the game hasn't loaded the item yet, which the rules treat as "keep".
-function ns.ItemInfo(item)
+local function BaseItemInfo(item)
 	local id = Rules.ItemID(item)
 	local name, link, quality, _, _, _, _, maxStack, _, icon, sellPrice, classID, subclassID, bindType, _, _, isCraftingReagent = GetInfo(item)
 	if not name then
@@ -61,6 +64,18 @@ function ns.ItemInfo(item)
 		classID = classID, subclassID = subclassID, bindType = bindType,
 		isCraftingReagent = isCraftingReagent == true, -- (what the reagent bag takes)
 	}
+end
+
+-- Whether this character marked an item to sell at the next vendor
+function ns.IsMarkedToSell(id)
+	local marks = ns.charDB and ns.charDB.sellNext
+	return id ~= nil and marks ~= nil and marks[id] == true
+end
+
+function ns.ItemInfo(item)
+	local info = BaseItemInfo(item)
+	info.markedToSell = ns.IsMarkedToSell(info.id)
+	return info
 end
 
 -- An item's name for messages: its link when known
@@ -362,10 +377,12 @@ ns.LISTS = {
 	bank = "send-to-bank list",
 	neverLoot = "never-loot list",
 	vendor = "always-sell list",
+	sellNext = "sell-next-visit list (this character)",
 }
 
 local function ListTable(which)
 	if which == "bank" then return ns.db.bank.items end
+	if which == "sellNext" then return ns.charDB.sellNext end
 	return ns.db[which]
 end
 ns.ListTable = ListTable
@@ -424,7 +441,7 @@ function ns.AddToList(which, id, confirmed)
 	if bag then info = ns.DescribeBagItem(bag, slot) or info end -- (knows if it's bound)
 	info.id = info.id or id
 	local lists = { whitelist = ns.db.whitelist, blacklist = ns.db.blacklist, bank = ns.db.bank.items,
-		neverLoot = ns.db.neverLoot, vendor = ns.db.vendor }
+		neverLoot = ns.db.neverLoot, vendor = ns.db.vendor, sellNext = ns.charDB.sellNext }
 	local moves, overrides, notes = Rules.ListConflicts(which, info, ns.db, lists)
 	if not confirmed and (#moves > 0 or #overrides > 0) then
 		ns.ConfirmYesNo(ConflictText(which, info, moves, overrides), function() ns.AddToList(which, id, true) end)
@@ -452,6 +469,12 @@ function ns.RemoveFromList(which, id)
 	if ns.RefreshOptions then ns.RefreshOptions() end
 	if ns.RefreshBagMarks then ns.RefreshBagMarks() end
 	return true
+end
+
+-- Alt-click in the bags: mark an item to sell at the next vendor, or unmark it
+function ns.ToggleSellMark(id)
+	if not id then return end
+	if ns.IsMarkedToSell(id) then ns.RemoveFromList("sellNext", id) else ns.AddToList("sellNext", id) end
 end
 
 -- Tooltips: what Bag Bouncer will do with an item -----------------------------
@@ -499,6 +522,8 @@ local HELP = {
 	"|cffffff00/bb bank <item>|r / |cffffff00/bb unbank <item>|r - send-to-bank list",
 	"|cffffff00/bb leave <item>|r / |cffffff00/bb unleave <item>|r - never-loot list (always left on the corpse)",
 	"|cffffff00/bb sell <item>|r / |cffffff00/bb unsell <item>|r - always-sell list",
+	"|cffffff00/bb mark <item>|r / |cffffff00/bb unmark <item>|r - sell at the next vendor (this character; or Alt-click it in your bags)",
+	"|cffffff00/bb mark|r - mark or unmark the bag item you point at or have selected (put it in a macro for a controller)",
 	"|cffffff00/bb autosell [on|off]|r - sell gray items and your always-sell list at vendors",
 	"|cffffff00/bb why <item>|r - what Bag Bouncer would do with an item, and why",
 	"|cffffff00/bb list|r - show your lists",
@@ -519,10 +544,11 @@ local LIST_COMMANDS = {
 	bank = { "bank", true }, unbank = { "bank", false },
 	leave = { "neverLoot", true }, unleave = { "neverLoot", false },
 	sell = { "vendor", true }, unsell = { "vendor", false },
+	mark = { "sellNext", true }, unmark = { "sellNext", false },
 }
 
 local function PrintLists()
-	for _, which in ipairs({ "whitelist", "blacklist", "bank", "neverLoot", "vendor" }) do
+	for _, which in ipairs({ "whitelist", "blacklist", "bank", "neverLoot", "vendor", "sellNext" }) do
 		local names = {}
 		for id in pairs(ListTable(which)) do table.insert(names, ns.ItemText(ns.ItemInfo(id))) end
 		ns.Print("%s (%d): %s", ns.LISTS[which], #names, #names > 0 and table.concat(names, ", ") or "empty")
@@ -571,6 +597,8 @@ SlashCmdList.BAGBOUNCER = function(msg)
 		ns.OpenOptions()
 	elseif LIST_COMMANDS[cmd] then
 		local which, add = LIST_COMMANDS[cmd][1], LIST_COMMANDS[cmd][2]
+		-- /bb mark alone: the bag item under the cursor or selected (for a macro)
+		if which == "sellNext" and rest == "" then return ns.MarkHovered() end
 		local id = ns.ParseItemArg(rest)
 		if not id then return ns.Print("Which item? Shift-click it after the command, or type its ID.") end
 		if add then ns.AddToList(which, id)

@@ -7,7 +7,8 @@
 -- can't be known before it's opened):
 --   the best quality left, from Uncommon up (green, blue, purple, orange)
 --   gold: something your rules would loot is still there (e.g. bags were full)
---   gray: nothing left that your rules would loot
+--   gray: only loot your rules leave is still there
+-- An emptied corpse shows nothing.
 
 local _, ns = ...
 local Rules = ns.Rules
@@ -116,11 +117,15 @@ local function Commit()
 	local time = GetTime()
 	for guid in pairs(seen) do
 		local kind, best = Rules.CorpseMark(current[guid])
-		local pickUp = {}
-		for _, it in ipairs(current[guid] or {}) do
-			if it.wouldLoot then table.insert(pickUp, it) end
+		if kind == "empty" then
+			corpses[guid] = nil
+		else
+			local pickUp = {}
+			for _, it in ipairs(current[guid]) do
+				if it.wouldLoot then table.insert(pickUp, it) end
+			end
+			corpses[guid] = { kind = kind, best = best, pickUp = pickUp, time = time }
 		end
-		corpses[guid] = { kind = kind, best = best, pickUp = pickUp, time = time }
 	end
 	seen, current = {}, {}
 	Forget(time)
@@ -221,7 +226,7 @@ local function TooltipText(rec)
 	elseif rec.kind == "loot" then
 		return Hex(c) .. "Still has loot you'd pick up|r"
 	end
-	return Hex(c) .. "Nothing left you'd pick up|r"
+	return Hex(c) .. "Only loot you wouldn't pick up is left|r"
 end
 
 local function AddTooltipLine(tooltip)

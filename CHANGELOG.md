@@ -1,5 +1,10 @@
 # Bag Bouncer
 
+## v0.3.0-beta
+
+- New: mark items in your bags to sell. Alt-click an item in your bags and it's sold the next time you visit a vendor (with auto sell on); Alt-click it again to unmark it. With a controller: pick a button under "Controller button to mark items" (Vendor section of the options), then with your bags open select an item and hold that button for half a second. The button is only borrowed while your bags are open, and never in combat; the rest of the time it does what it always does. Marked items show a gold coin. Each character has its own marks, and a mark goes away once the item is sold. Also in the options' item lists ("Sell next visit") and with `/bb mark <item>` / `/bb unmark <item>`.
+- Corpse sparkles: an emptied corpse no longer shows a sparkle. Gray now means only loot you wouldn't pick up is left on the corpse.
+
 ## v0.2.0-beta
 
 - New option: take money and items from the mailbox when you open it, one at a time, with a toast for each item. It stops when your bags are full or the mailbox closes, and never touches mail with cash on delivery. Hold Shift while opening the mailbox to skip it once. Off by default: turn it on under Mailbox in the options.

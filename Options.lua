@@ -49,6 +49,7 @@ local function Note(text, indent)
 	fs:SetJustifyH("LEFT")
 	fs:SetText(text)
 	y = y - math.max(12, fs:GetStringHeight()) - 8
+	return fs
 end
 
 local function Check(label, tip, get, set, indent)
@@ -338,7 +339,7 @@ y = y - 30
 Heading("Corpses you've opened")
 Note("Bag Bouncer can't draw on corpses, so this shows while you point at a corpse, target it, or face it with a gamepad. "
 	.. "Purple, blue or green: an item of that quality is still on it (the best one shows). Gold: something you'd pick up is still there. "
-	.. "Gray: nothing left you'd pick up.")
+	.. "Gray: only loot you wouldn't pick up is left. An emptied corpse shows nothing.")
 Check("Show a sparkle", nil,
 	function() return db().sparkles.enabled end,
 	function(v) db().sparkles.enabled = v end)
@@ -382,7 +383,7 @@ end
 
 Heading("Vendor")
 Check("Sell gray items and the always-sell list at vendors", "When you talk to a vendor, sells them one at a time and stops as soon "
-	.. "as the vendor closes. Gray items on the never-destroy or send-to-bank lists, and gray items of a protected type (like quest items), "
+	.. "as the vendor closes. Also sells items you marked by Alt-clicking them in your bags (each character marks its own). Gray items on the never-destroy or send-to-bank lists, and gray items of a protected type (like quest items), "
 	.. "are kept. Changed your mind? Buy them back from the vendor's Buyback tab.",
 	function() return db().autoSell end,
 	function(v) db().autoSell = v end)
@@ -391,6 +392,17 @@ Cycle("Mark items it will sell in your bags", "How the slots of items auto sell 
 	function(v) return Rules.SELL_MARKS[v] and Rules.SELL_MARKS[v].label or "?" end,
 	function() return db().bagMarks.sell end,
 	function(v) db().bagMarks.sell = v end)
+Note("To sell an item at the next vendor (this character only), Alt-click it in your bags; Alt-click again to unmark it.", 6)
+Cycle("Controller button to mark items", "With your bags open, select an item and hold this button for half a second to mark it to sell "
+	.. "(or unmark it). The button is only borrowed while your bags are open, and never in combat: the rest of the time it does what it "
+	.. "always does. Pick one your bags don't use.",
+	Rules.MARK_BUTTON_ORDER,
+	function(v) return Rules.MARK_BUTTONS[v] and Rules.MARK_BUTTONS[v].label or "?" end,
+	function() return db().markButton end,
+	function(v)
+		db().markButton = v
+		if ns.UpdateMarkButton then ns.UpdateMarkButton() end
+	end)
 Check("Mark quest items for quests you no longer have", "A check mark on their bag slot, and a line in their tooltip. Needs Questie.",
 	function() return db().bagMarks.oldQuest end,
 	function(v) db().bagMarks.oldQuest = v end)
@@ -422,7 +434,9 @@ Heading("Item lists")
 Note("Add an item: drag it onto \"Drop item here\", or shift-click it (or type its ID) into the box and press Enter. "
 	.. "Items on the never-destroy and send-to-bank lists are never destroyed, so neither can share an item with the always-destroy list. "
 	.. "Items on the never-loot list are always left on the corpse, whatever the other lists say. "
-	.. "Items on the always-sell list are sold at vendors while auto sell is on (Vendor section).")
+	.. "Items on the always-sell list are sold at vendors while auto sell is on (Vendor section). "
+	.. "Sell next visit is this character's own: Alt-click an item in your bags to add it (or take it off); "
+	.. "it's sold at the next vendor while auto sell is on, then comes off the list.")
 
 local TABS = {
 	{ key = "whitelist", label = "Never destroy" },
@@ -430,6 +444,7 @@ local TABS = {
 	{ key = "bank", label = "Send to bank" },
 	{ key = "neverLoot", label = "Never loot" },
 	{ key = "vendor", label = "Always sell" },
+	{ key = "sellNext", label = "Sell next visit" },
 }
 local currentList = "whitelist"
 local tabButtons = {}

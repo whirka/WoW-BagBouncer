@@ -42,6 +42,9 @@ ns.DEFAULTS = {
 		sell = "coin",
 		oldQuest = true,
 	},
+	-- A controller button (game key name, or "off") that, held while the bags
+	-- are open, marks the selected item to sell. Only borrowed while they're open.
+	markButton = "off",
 
 	-- Safety
 	confirm = "always", -- "always" or "never" (some destroys always ask)
@@ -97,5 +100,12 @@ ns.DEFAULTS = {
 	vendor = {}, -- always sold at vendors (with autoSell on)
 }
 
+-- This character's own settings (BagBouncerCharDB)
+ns.CHAR_DEFAULTS = {
+	-- Items marked in the bags (Alt-click) to sell at the next vendor; each
+	-- mark goes once the item is sold
+	sellNext = {},
+}
+
 -- Item lists: filled from the defaults only when missing, never merged
-ns.LIST_KEYS = { whitelist = true, blacklist = true, neverLoot = true, vendor = true, items = true }
+ns.LIST_KEYS = { whitelist = true, blacklist = true, neverLoot = true, vendor = true, items = true, sellNext = true }

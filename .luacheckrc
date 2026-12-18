@@ -17,7 +17,7 @@ files["spec/"] = { std = "+busted" }
 
 -- Globals this addon defines
 globals = {
-	"BagBouncerDB", -- saved variables
+	"BagBouncerDB", "BagBouncerCharDB", -- saved variables
 	"SLASH_BAGBOUNCER1",
 	"SLASH_BAGBOUNCER2",
 	"SlashCmdList",
@@ -49,7 +49,7 @@ read_globals = {
 	"LootSlot", "CloseLoot", "LootFrame", "GetLootSourceInfo", "ToggleAllBags", "OpenAllBags",
 	"NUM_CONTAINER_FRAMES", "ContainerFrameCombinedBags", "ContainerFrame_Update",
 	"GetInboxNumItems", "GetInboxHeaderInfo", "GetInboxItem", "GetInboxItemLink", "TakeInboxMoney", "TakeInboxItem",
-	"ATTACHMENTS_MAX_RECEIVE", "IsShiftKeyDown",
+	"ATTACHMENTS_MAX_RECEIVE", "IsShiftKeyDown", "IsAltKeyDown", "IsControlKeyDown", "GetMouseFoci", "GetMouseFocus", "SetOverrideBindingClick", "ClearOverrideBindings",
 	"UnitGUID", "UnitIsDead", "issecretvalue",
 	"GetProfessions", "GetProfessionInfo", "GetNumSkillLines", "GetSkillLineInfo", "GetSpellInfo", "LOOT_SLOT_ITEM", "LOOT_SLOT_NONE", "IsModifiedClick",
 

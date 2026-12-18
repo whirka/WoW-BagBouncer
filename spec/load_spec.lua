@@ -49,6 +49,8 @@ describe("loading the addon", function()
 			GetContainerNumSlots = function() return 0 end, -- empty bags
 			GetContainerNumFreeSlots = function() return 0, 0 end,
 			GetTime = function() return 0 end,
+			InCombatLockdown = function() return false end,
+			ClearOverrideBindings = function() end, SetOverrideBindingClick = function() end,
 			date = function() return "00:00:00 " end,
 			strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end,
 			hooksecurefunc = function() end,
@@ -86,8 +88,21 @@ describe("loading the addon", function()
 		env.SlashCmdList.BAGBOUNCER("why 6948")
 		assert.truthy(printed[#printed]:find("never%-destroy list"))
 		env.SlashCmdList.BAGBOUNCER("list")
-		assert.truthy(printed[#printed - 4]:find("never%-destroy list %(1%)"))
-		assert.truthy(printed[#printed]:find("always%-sell list %(0%)"))
+		assert.truthy(printed[#printed - 5]:find("never%-destroy list %(1%)"))
+		assert.truthy(printed[#printed - 1]:find("always%-sell list %(0%)"))
+		assert.truthy(printed[#printed]:find("sell%-next%-visit list %(this character%) %(0%)"))
+	end)
+
+	it("marks an item to sell with /bb mark, for this character only", function()
+		local ns = loadAll()
+		env.SlashCmdList.BAGBOUNCER("mark 6948")
+		assert.is_true(env.BagBouncerCharDB.sellNext[6948])
+		assert.is_nil(env.BagBouncerDB.vendor[6948])
+		assert.is_true(ns.ItemInfo(6948).markedToSell)
+		ns.ToggleSellMark(6948)
+		assert.is_nil(env.BagBouncerCharDB.sellNext[6948])
+		env.SlashCmdList.BAGBOUNCER("mark") -- nothing under the cursor
+		assert.truthy(printed[#printed]:find("Point at an item"))
 	end)
 
 	it("shows only destroys with /bb destroyed", function()
